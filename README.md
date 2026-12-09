@@ -1,2 +1,2 @@
-# ELTA-ECG-Data-Harmonizer-EEDH
+# ECG-Data-Harmonizer-EEDH
 Модуль унификации и гармонизации данных электрокардиографии «ЭЛТА»
