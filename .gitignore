@@ -1,5 +1,9 @@
 # Build output
 /build/
+build/
+build-*/
+third_party/
+.superpowers/
 /out/
 /install/
 CMakeUserPresets.json
