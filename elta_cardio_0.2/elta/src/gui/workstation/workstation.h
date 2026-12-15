@@ -1,0 +1,150 @@
+#pragma once
+#include <QtWidgets>
+#include "domain/types.h"
+#include <algorithm>
+#include <cmath>
+
+class TrackView : public QWidget
+{
+public:
+    QVector<EcgRecord> records;
+    QVector<AttentionRegion> attention;
+    QVector<double> verticalScales;
+    double start = 0.0, span = 5.0, cursor = 0.0, amp = 1.0;
+    bool grid = true;
+
+    void setRecords(const QVector<EcgRecord>& r) {
+        records = r;
+        verticalScales.resize(r.size(), 1.0);
+        update();
+    }
+    void setAttention(const QVector<AttentionRegion>& a) { attention = a; update(); }
+    void setStart(double v) { start = std::max(0.0, v); update(); }
+    void setSpan(double v) { span = std::max(0.25, v); update(); }
+
+    int visibleAttentionCount() const {
+        int count = 0;
+        for (const auto& a : attention)
+            if (a.sampleEnd / 500.0 >= start && a.sampleStart / 500.0 <= start + span) ++count;
+        return count;
+    }
+    double horizontalSpan() const { return span; }
+    double verticalScale(int i) const { return verticalScales.value(i, 1.0); }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.fillRect(rect(), QColor("#FFFFFF"));
+        auto x = [&](double t) { return (t - start) / span * width(); };
+        if (grid) {
+            p.setPen(QPen(QColor("#DCE8ED")));
+            for (double t = std::floor(start * 5) / 5; t < start + span; t += 0.2)
+                p.drawLine(QPointF(x(t), 0), QPointF(x(t), height()));
+        }
+        const int n = int(std::max<qsizetype>(1, records.size()));
+        const double rowH = double(height()) / n;
+        for (int i = 0; i < records.size(); ++i) {
+            const EcgRecord& r = records[i];
+            if (r.signal.channels.isEmpty()) continue;
+            const auto& d = r.signal.channels.first();
+            const double mid = rowH * (i + 0.5);
+            const double scale = rowH / 4 * amp * verticalScale(i);
+            const qsizetype first = qsizetype(start * r.signal.nativeFs);
+            const qsizetype last = std::min(qsizetype(d.size()), qsizetype((start + span) * r.signal.nativeFs) + 1);
+            QPolygonF poly;
+            const qsizetype step = std::max<qsizetype>(1, (last - first) / std::max(1, width()));
+            for (qsizetype k = first; k < last; k += step) {
+                if (!std::isfinite(d[k])) continue;
+                poly << QPointF(x(double(k) / r.signal.nativeFs), mid - d[k] * scale);
+            }
+            p.setPen(QPen(QColor("#087FC4"), 1));
+            p.drawPolyline(poly);
+            p.setPen(QPen(QColor("#303B45")));
+            p.drawText(8, int(rowH * i) + 16, r.sourceKey + " · " + r.channels.value(0).canonicalLead);
+        }
+        // Attention overlays: translucent orange bands, no decorative dots.
+        for (const auto& a : attention) {
+            const double t0 = a.sampleStart / 500.0, t1 = a.sampleEnd / 500.0;
+            if (t1 < start || t0 > start + span) continue;
+            QColor c("#E8A23A");
+            c.setAlphaF(std::clamp(a.score, 0.05, 0.5));
+            p.fillRect(QRectF(x(t0), 0, x(t1) - x(t0), double(height())), c);
+        }
+        p.setPen(QPen(QColor("#00C6CE"), 2));
+        p.drawLine(QPointF(x(cursor), 0), QPointF(x(cursor), height()));
+    }
+    void mousePressEvent(QMouseEvent* e) override {
+        cursor = start + e->position().x() / width() * span;
+        update();
+    }
+    void wheelEvent(QWheelEvent* e) override {
+        const double k = e->angleDelta().y() > 0 ? 1.25 : 0.8;
+        if (e->modifiers() & Qt::ControlModifier) {
+            const qsizetype row = std::clamp<qsizetype>(qsizetype(e->position().y() / height() * records.size()), 0, std::max<qsizetype>(0, records.size() - 1));
+            if (row < verticalScales.size()) verticalScales[row] = std::clamp(verticalScales[row] * k, 0.1, 20.0);
+        } else span = std::clamp(span / k, 0.25, 600.0);
+        update();
+    }
+};
+
+class Workstation : public QWidget
+{
+public:
+    TrackView* view = new TrackView;
+    QListWidget* pool = new QListWidget;
+    QHash<QString, QVector<AttentionRegion>> attentionByKey;
+
+    Workstation() {
+        auto* h = new QHBoxLayout(this);
+        pool->setFixedWidth(190);
+        auto* v = new QVBoxLayout;
+        auto* bar = new QHBoxLayout;
+        auto* add = new QPushButton("Добавить запись");
+        bar->addWidget(add);
+        bar->addWidget(new QLabel("Колесо: время, Ctrl + колесо: амплитуда"), 1);
+        v->addLayout(bar);
+        v->addWidget(view, 1);
+        h->addWidget(pool);
+        h->addLayout(v, 1);
+        connect(add, &QPushButton::clicked, this, [this] {
+            const QString path = QFileDialog::getOpenFileName(this, "Запись WFDB", {}, "*.hea");
+            if (!path.isEmpty()) QMessageBox::information(this, "Запись", "Выберите запись в Библиотеке записей: " + path);
+        });
+    }
+    bool openRecord(const EcgRecord& r) {
+        if (view->records.size() >= 6 || r.signal.channels.isEmpty()) return false;
+        view->records << r;
+        view->verticalScales << 1.0;
+        pool->addItem(r.sourceKey);
+        pool->setCurrentRow(pool->count() - 1);
+        view->setAttention(attentionByKey.value(r.sourceKey));
+        view->update();
+        return true;
+    }
+    void setAttentionFor(const QString& key, const QVector<AttentionRegion>& regions) {
+        attentionByKey[key] = regions;
+        for (const auto& r : view->records)
+            if (r.sourceKey == key) view->setAttention(regions);
+    }
+    int trackCount() const { return view->records.size(); }
+    void saveSession(const QString& path) {
+        QJsonObject o;
+        o["start"] = view->start; o["span"] = view->span;
+        QJsonArray keys;
+        for (const auto& r : view->records) keys << r.sourceKey;
+        o["records"] = keys;
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(o).toJson());
+    }
+    bool loadSession(const QString& path) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) return false;
+        const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+        view->start = o.value("start").toDouble();
+        view->span = o.value("span").toDouble(5.0);
+        view->records.clear();
+        view->verticalScales.clear();
+        pool->clear();
+        return true;
+    }
+};
