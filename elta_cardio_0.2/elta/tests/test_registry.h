@@ -11,3 +11,4 @@ QObject* createChartsTest();
 QObject* createWorkstationTest();
 QObject* createDashboardsTest();
 QObject* createModelsTest();
+QObject* createMetricsTest();
