@@ -1,0 +1,38 @@
+^D:\PET PROJECTS\ELTA_CARDIO\ELTA_CARDIO_0.2\ELTA\BUILD-CHECK\CMAKEFILES\37075A06050DE6D694430B39ECDE2751\QRC_RES.CPP.RULE
+setlocal
+C:\Qt\6.8.1\msvc2022_64\bin\rcc.exe --output "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/.qt/rcc/qrc_res.cpp" --name res "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/.qt/rcc/res.qrc" --no-zstd
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
+^D:\PET PROJECTS\ELTA_CARDIO\ELTA_CARDIO_0.2\ELTA\BUILD-CHECK\CMAKEFILES\F62235224609F3A84D80DAA0D26C30EA\TIMESTAMP_(CONFIG).RULE
+setlocal
+cd "D:\Pet projects\ELTA_cardio\elta_cardio_0.2\elta\build-check"
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+C:\Users\User\AppData\Roaming\Python\Python314\site-packages\cmake\data\bin\cmake.exe -E cmake_autogen "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/CMakeFiles/elta_autogen.dir/AutogenInfo.json" Release
+if %errorlevel% neq 0 goto :cmEnd
+C:\Users\User\AppData\Roaming\Python\Python314\site-packages\cmake\data\bin\cmake.exe -E touch "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/elta_autogen/timestamp_Release"
+if %errorlevel% neq 0 goto :cmEnd
+C:\Users\User\AppData\Roaming\Python\Python314\site-packages\cmake\data\bin\cmake.exe -E cmake_transform_depfile "Visual Studio 17 2022" MSBuildAdditionalInputs "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta" "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta" "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check" "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check" "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/elta_autogen/deps_Release" "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/CMakeFiles/d/31acb3f56cab4022e752dbc7c36d28108382ccf4be95fd954465af9e48483416.AdditionalInputs"
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
+^D:\PET PROJECTS\ELTA_CARDIO\ELTA_CARDIO_0.2\ELTA\CMAKELISTS.TXT
+setlocal
+C:\Users\User\AppData\Roaming\Python\Python314\site-packages\cmake\data\bin\cmake.exe "-SD:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta" "-BD:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check" --check-stamp-file "D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/CMakeFiles/generate.stamp"
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

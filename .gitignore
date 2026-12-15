@@ -1,0 +1,35 @@
+# Build output
+/build/
+/out/
+/install/
+CMakeUserPresets.json
+
+# Visual Studio / IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln
+*.vcxproj
+*.vcxproj.*
+compile_commands.json
+
+# Local data that should never be committed
+/data/
+/logs/
+*.elta
+*.h5
+*.hdf5
+*.dat.tmp
+
+# Python side (research tooling, not the C++ app)
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS noise
+Thumbs.db
+desktop.ini
+.DS_Store

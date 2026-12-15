@@ -1,0 +1,6 @@
+D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/CMakeFiles/elta_core.dir
+D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/CMakeFiles/elta.dir
+D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/CMakeFiles/elta_tests.dir
+D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/CMakeFiles/RUN_TESTS.dir
+D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/CMakeFiles/ALL_BUILD.dir
+D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/CMakeFiles/ZERO_CHECK.dir

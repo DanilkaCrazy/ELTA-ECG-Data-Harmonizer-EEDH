@@ -1,0 +1,3 @@
+#pragma once
+
+// Factories are added here as test modules are implemented.

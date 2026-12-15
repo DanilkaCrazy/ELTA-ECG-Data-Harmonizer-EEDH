@@ -1,0 +1,8 @@
+set(__QT_DEPLOY_TARGET_elta_core_FILE D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/Debug/elta_core.lib)
+set(__QT_DEPLOY_TARGET_elta_core_TYPE STATIC_LIBRARY)
+set(__QT_DEPLOY_TARGET_elta_FILE D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/Debug/elta.exe)
+set(__QT_DEPLOY_TARGET_elta_TYPE EXECUTABLE)
+set(__QT_DEPLOY_TARGET_elta_RUNTIME_DLLS C:/Qt/6.8.1/msvc2022_64/bin/Qt6Widgetsd.dll;C:/Qt/6.8.1/msvc2022_64/bin/Qt6Guid.dll;C:/Qt/6.8.1/msvc2022_64/bin/Qt6Concurrentd.dll;C:/Qt/6.8.1/msvc2022_64/bin/Qt6Cored.dll)
+set(__QT_DEPLOY_TARGET_elta_tests_FILE D:/Pet projects/ELTA_cardio/elta_cardio_0.2/elta/build-check/Debug/elta_tests.exe)
+set(__QT_DEPLOY_TARGET_elta_tests_TYPE EXECUTABLE)
+set(__QT_DEPLOY_TARGET_elta_tests_RUNTIME_DLLS C:/Qt/6.8.1/msvc2022_64/bin/Qt6Testd.dll;C:/Qt/6.8.1/msvc2022_64/bin/Qt6Widgetsd.dll;C:/Qt/6.8.1/msvc2022_64/bin/Qt6Guid.dll;C:/Qt/6.8.1/msvc2022_64/bin/Qt6Concurrentd.dll;C:/Qt/6.8.1/msvc2022_64/bin/Qt6Cored.dll)

@@ -1,0 +1,2 @@
+{"version":3,"configurePresets":[{"name":"x64-debug","displayName":"x64 Debug","generator":"Ninja","binaryDir":"${sourceDir}/build",
+"architecture":{"value":"x64","strategy":"external"},"cacheVariables":{"CMAKE_BUILD_TYPE":"Debug"}}]}
