@@ -9,3 +9,4 @@ QObject* createQcTest();
 QObject* createSignalTest();
 QObject* createChartsTest();
 QObject* createWorkstationTest();
+QObject* createDashboardsTest();
