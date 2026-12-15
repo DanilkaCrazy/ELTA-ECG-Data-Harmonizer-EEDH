@@ -2,3 +2,4 @@
 
 // Factories are added here as test modules are implemented.
 QObject* createDomainTest();
+QObject* createScanTest();
