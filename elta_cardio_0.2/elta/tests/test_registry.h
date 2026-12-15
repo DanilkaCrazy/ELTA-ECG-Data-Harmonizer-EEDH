@@ -6,3 +6,4 @@ QObject* createScanTest();
 QObject* createStorageTest();
 QObject* createLabelsTest();
 QObject* createQcTest();
+QObject* createSignalTest();
