@@ -4,3 +4,5 @@
 QObject* createDomainTest();
 QObject* createScanTest();
 QObject* createStorageTest();
+QObject* createLabelsTest();
+QObject* createQcTest();

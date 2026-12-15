@@ -6,7 +6,7 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    const QVector<QObject* (*)()> factories = {createDomainTest, createScanTest, createStorageTest};
+    const QVector<QObject* (*)()> factories = {createDomainTest, createScanTest, createStorageTest, createLabelsTest, createQcTest};
     int result = 0;
     for (qsizetype i = 0; i < factories.size(); ++i) {
         QObject* suite = factories[i]();
