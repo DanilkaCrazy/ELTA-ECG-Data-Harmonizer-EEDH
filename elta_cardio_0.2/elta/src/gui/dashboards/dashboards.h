@@ -1,5 +1,6 @@
 #pragma once
 #include <QtWidgets>
+#include <QtConcurrent>
 #include "ports/ports.h"
 #include "adapters/scan/scanner.h"
 #include "gui/common/charts.h"
@@ -56,10 +57,25 @@ class ImportDashboard : public Dashboard
 {
 public:
     ImportDashboard() : Dashboard("Импорт данных") {
+        auto* bar = new QHBoxLayout;
+        auto* scan = new QPushButton("Сканировать папку");
+        scan->setObjectName("scanButton");
+        bar->addWidget(scan);
+        bar->addStretch();
+        m_layout->addLayout(bar);
         m_table = new QTableWidget(0, 4);
         m_table->setHorizontalHeaderLabels({"Запись", "Файлы", "Тип данных", "Состояние"});
         m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        layout()->addWidget(m_table);
+        m_layout->addWidget(m_table);
+        auto* watcher = new QFutureWatcher<ScanResult>(this);
+        connect(scan, &QPushButton::clicked, this, [this, watcher] {
+            const QString root = QFileDialog::getExistingDirectory(this, "Корневая папка датасета");
+            if (!root.isEmpty()) watcher->setFuture(QtConcurrent::run(scanDirectory, root));
+        });
+        connect(watcher, &QFutureWatcher<ScanResult>::finished, this, [this, watcher] {
+            if (!watcher->isCanceled() && watcher->future().resultCount() > 0)
+                setResult(watcher->result());
+        });
     }
     void setResult(const ScanResult& result) {
         m_groups = result.groups;

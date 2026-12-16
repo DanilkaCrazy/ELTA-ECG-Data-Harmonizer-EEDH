@@ -12,3 +12,5 @@ QObject* createWorkstationTest();
 QObject* createDashboardsTest();
 QObject* createModelsTest();
 QObject* createMetricsTest();
+QObject* createExperimentsUiTest();
+QObject* createIntegrationTest();
