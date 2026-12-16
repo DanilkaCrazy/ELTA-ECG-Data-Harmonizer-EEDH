@@ -3,7 +3,7 @@
 
 QString qtMeasurement(const QVector<float>* tWaveEnd, double* value)
 {
-    if (!tWaveEnd || tWaveEnd->isEmpty()) return kUnavailable;
+    if (!tWaveEnd || !value || tWaveEnd->isEmpty()) return kUnavailable;
     *value = static_cast<double>(tWaveEnd->last());
     return QStringLiteral("MEASURED");
 }

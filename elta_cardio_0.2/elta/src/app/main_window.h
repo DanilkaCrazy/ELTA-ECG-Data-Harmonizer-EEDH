@@ -27,6 +27,7 @@ public:
         m_import = new ImportDashboard;                                   // Библиотека записей
         m_pages->addWidget(m_import);
         m_station = new Workstation;                                      // Рабочая станция ЭКГ
+        m_station->setRepository(&m_repo);
         m_pages->addWidget(m_station);
         m_pages->addWidget(new LabelsDashboard(&m_labels));               // Диагностические метки
         m_pages->addWidget(new QcDashboard(&m_qc));                       // Контроль качества

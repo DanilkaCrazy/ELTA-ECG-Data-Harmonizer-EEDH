@@ -18,7 +18,7 @@ private slots:
         w.view->setStart(0);
         w.view->setSpan(5);
         QCOMPARE(w.view->visibleAttentionCount(), 0);
-        w.setAttentionFor("ECG00001", {AttentionRegion{"II", 1000, 1500, 0.8, "AF"}});
+        w.setAttentionFor("ECG00001", {AttentionRegion{"II", "", 1000, 1500, 0.8, "AF"}});
         QCOMPARE(w.view->visibleAttentionCount(), 1);
     }
 
@@ -42,12 +42,24 @@ private slots:
         Workstation w;
         EcgRecord r;
         r.sourceKey = "S1"; r.signal.nativeFs = 500; r.signal.channels = {QVector<float>(5000, 1.0f)};
+        EcgRecord r2; r2.sourceKey = "S2"; r2.signal.nativeFs = 250; r2.signal.channels = {QVector<float>(2500, 1.0f)};
         QVERIFY(w.openRecord(r));
+        QVERIFY(w.openRecord(r2));
         w.view->setSpan(9.0);
         w.saveSession(dir.path() + "/session.json");
+        class Repo : public IRecordRepository {
+        public:
+            QVector<EcgRecord> records() const override {
+                EcgRecord a; a.sourceKey = "S1"; a.signal.nativeFs = 500; a.signal.channels = {QVector<float>(5000, 1.0f)};
+                EcgRecord b; b.sourceKey = "S2"; b.signal.nativeFs = 250; b.signal.channels = {QVector<float>(2500, 1.0f)};
+                return {a, b};
+            }
+        } repo;
         Workstation loaded;
+        loaded.setRepository(&repo);
         QVERIFY(loaded.loadSession(dir.path() + "/session.json"));
         QCOMPARE(loaded.view->horizontalSpan(), 9.0);
+        QCOMPARE(loaded.trackCount(), 2);
     }
 };
 

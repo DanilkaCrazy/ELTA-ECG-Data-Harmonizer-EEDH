@@ -1,6 +1,7 @@
 #pragma once
 #include <QtWidgets>
 #include "domain/types.h"
+#include "ports/ports.h"
 #include <algorithm>
 #include <cmath>
 
@@ -22,10 +23,22 @@ public:
     void setStart(double v) { start = std::max(0.0, v); update(); }
     void setSpan(double v) { span = std::max(0.25, v); update(); }
 
+    double fsFor(const AttentionRegion& a) const {
+        for (const auto& r : records) {
+            if (!a.recordKey.isEmpty() && r.sourceKey == a.recordKey) return r.signal.nativeFs;
+            if (a.recordKey.isEmpty())
+                for (const auto& ch : r.channels)
+                    if (ch.canonicalLead == a.lead) return r.signal.nativeFs;
+        }
+        return 0.0;
+    }
     int visibleAttentionCount() const {
         int count = 0;
-        for (const auto& a : attention)
-            if (a.sampleEnd / 500.0 >= start && a.sampleStart / 500.0 <= start + span) ++count;
+        for (const auto& a : attention) {
+            const double fs = fsFor(a);
+            if (fs <= 0.0) continue;
+            if (a.sampleEnd / fs >= start && a.sampleStart / fs <= start + span) ++count;
+        }
         return count;
     }
     double horizontalSpan() const { return span; }
@@ -64,11 +77,22 @@ protected:
         }
         // Attention overlays: translucent orange bands, no decorative dots.
         for (const auto& a : attention) {
-            const double t0 = a.sampleStart / 500.0, t1 = a.sampleEnd / 500.0;
+            const double fs = fsFor(a);
+            if (fs <= 0.0) continue;
+            const double t0 = a.sampleStart / fs, t1 = a.sampleEnd / fs;
             if (t1 < start || t0 > start + span) continue;
+            double y0 = 0.0, y1 = double(height());
+            if (!a.recordKey.isEmpty()) {
+                for (int i = 0; i < records.size(); ++i) {
+                    if (records[i].sourceKey == a.recordKey) {
+                        y0 = i * rowH; y1 = (i + 1) * rowH;
+                        break;
+                    }
+                }
+            }
             QColor c("#E8A23A");
             c.setAlphaF(std::clamp(a.score, 0.05, 0.5));
-            p.fillRect(QRectF(x(t0), 0, x(t1) - x(t0), double(height())), c);
+            p.fillRect(QRectF(x(t0), y0, x(t1) - x(t0), y1 - y0), c);
         }
         p.setPen(QPen(QColor("#00C6CE"), 2));
         p.drawLine(QPointF(x(cursor), 0), QPointF(x(cursor), height()));
@@ -93,6 +117,8 @@ public:
     TrackView* view = new TrackView;
     QListWidget* pool = new QListWidget;
     QHash<QString, QVector<AttentionRegion>> attentionByKey;
+    IRecordRepository* repository = nullptr;
+    void setRepository(IRecordRepository* repo) { repository = repo; }
 
     Workstation() {
         auto* h = new QHBoxLayout(this);
@@ -122,9 +148,11 @@ public:
         return true;
     }
     void setAttentionFor(const QString& key, const QVector<AttentionRegion>& regions) {
-        attentionByKey[key] = regions;
+        QVector<AttentionRegion> tagged = regions;
+        for (auto& a : tagged) a.recordKey = key;
+        attentionByKey[key] = tagged;
         for (const auto& r : view->records)
-            if (r.sourceKey == key) view->setAttention(regions);
+            if (r.sourceKey == key) view->setAttention(tagged);
     }
     int trackCount() const { return view->records.size(); }
     void saveSession(const QString& path) {
@@ -145,6 +173,19 @@ public:
         view->records.clear();
         view->verticalScales.clear();
         pool->clear();
+        if (repository) {
+            const auto all = repository->records();
+            for (const auto& key : o.value("records").toArray()) {
+                for (const auto& r : all)
+                    if (r.sourceKey == key.toString() && view->records.size() < 6) {
+                        view->records << r;
+                        view->verticalScales << 1.0;
+                        pool->addItem(r.sourceKey);
+                        break;
+                    }
+            }
+        }
+        view->update();
         return true;
     }
 };

@@ -16,6 +16,10 @@ private:
 class JsonModelRegistry : public IModelRegistry
 {
 public:
+    explicit JsonModelRegistry(QString root = QDir::currentPath() + "/models");
     bool add(const QString& manifestPath) override;
     QVector<ModelSpec> models() const override;
+private:
+    QString m_root;
+    QString filePath() const;
 };

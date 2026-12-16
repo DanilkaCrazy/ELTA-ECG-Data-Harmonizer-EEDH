@@ -39,7 +39,11 @@ private slots:
         for (const auto& m : metrics) {
             if (m.metric == "Accuracy") QVERIFY(std::abs(m.value - 2.0 / 3.0) < 1e-6);
             if (m.metric == "Recall") QVERIFY(std::abs(m.value - 2.0 / 3.0) < 1e-6);
+            if (m.metric == "MacroF1") QVERIFY(std::isfinite(m.value));
+            if (m.metric == "AUROC") QVERIFY(qIsNaN(m.value)); // нет отрицательных эталонов для класса A
+            if (m.metric == "AUPRC") QVERIFY(std::isfinite(m.value));
         }
+        QCOMPARE(engine.confusionMatrix().value("A").value("A"), 2);
     }
 
     void test_agreement_modes_independent()

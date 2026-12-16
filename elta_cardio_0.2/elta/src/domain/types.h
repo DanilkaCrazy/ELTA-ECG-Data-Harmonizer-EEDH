@@ -30,6 +30,7 @@ struct EcgRecord {
 
 struct AttentionRegion {
     QString lead;
+    QString recordKey;
     int sampleStart = 0;
     int sampleEnd = 0;
     double score = 0.0;

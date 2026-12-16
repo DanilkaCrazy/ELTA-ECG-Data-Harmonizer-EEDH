@@ -5,6 +5,7 @@
 #include "adapters/scan/scanner.h"
 #include "gui/common/charts.h"
 #include "analysis/qc/qc_engine.h"
+#include "analysis/signal/signal_analyzer.h"
 
 class Dashboard : public QWidget
 {
@@ -36,20 +37,27 @@ public:
         stats->addWidget(new QLabel("ЭКГ-записей в проекте"));
         m_layout->addLayout(stats);
         m_hr = new Histogram;
-        layout()->addWidget(new QLabel("Распределение ЧСС"));
-        layout()->addWidget(m_hr);
+        m_hrLabel = new QLabel("Распределение ЧСС");
+        m_layout->addWidget(m_hrLabel);
+        m_layout->addWidget(m_hr);
         refresh();
     }
     void refresh() {
         const auto records = m_repo ? m_repo->records() : QVector<EcgRecord>{};
         m_kpi->setText(QString::number(records.size()));
         QVector<double> hr;
-        for (int i = 0; i < records.size(); ++i) hr << 60.0 + (i % 5) * 8;
+        SignalAnalyzer analyzer;
+        for (const auto& r : records) {
+            const double value = analyzer.analyze(r).meanHr;
+            if (value > 0.0) hr << value;
+        }
         m_hr->setValues(hr, 8);
+        m_hrLabel->setText(hr.isEmpty() ? "Распределение ЧСС: нет данных анализа" : "Распределение ЧСС");
     }
 private:
     IRecordRepository* m_repo;
     QLabel* m_kpi;
+    QLabel* m_hrLabel;
     Histogram* m_hr;
 };
 
