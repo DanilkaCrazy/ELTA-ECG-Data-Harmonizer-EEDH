@@ -13,7 +13,7 @@ class MainWindow : public QMainWindow
 {
 public:
     MainWindow() {
-        setWindowTitle("ELTA Cardio");
+        setWindowTitle("ELTA Data Studio");
         auto* body = new QWidget;
         auto* h = new QHBoxLayout(body);
         h->setContentsMargins(0, 0, 0, 0);
@@ -56,6 +56,7 @@ public:
     }
 
     int navCount() const { return m_nav->count(); }
+    void selectPage(int index) { m_nav->setCurrentRow(index); }
     QWidget* pageAt(int i) const { return m_pages->widget(i); }
     void setScanResult(const ScanResult& r) { m_import->setResult(r); }
     void setComparison(const QVector<MetricsResult>& m, const QVector<AgreementResult>& a) { m_comparison->setResults(m, a); }

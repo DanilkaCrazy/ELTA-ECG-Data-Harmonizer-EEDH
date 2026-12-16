@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(ELTACardio VERSION 0.2 LANGUAGES CXX)
+project(ELTADataStudio VERSION 0.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,7 +15,7 @@ if(WIN32 AND NOT CMAKE_PREFIX_PATH)
   endif()
 endif()
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Concurrent Test)
+find_package(Qt6 6.8.1 REQUIRED COMPONENTS Core Gui Widgets Concurrent Test)
 
 option(ELTA_WITH_ONNX "Enable the native ONNX Runtime model runner" OFF)
 

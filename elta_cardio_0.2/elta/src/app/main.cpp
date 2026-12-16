@@ -1,10 +1,31 @@
 #include <QtWidgets>
+#include <QTimer>
 #include "app/main_window.h"
 
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
     if (QFile f(":/theme.qss"); f.open(QIODevice::ReadOnly)) app.setStyleSheet(f.readAll());
+
+    // Developer mode: ELTA Data Studio --screenshot <path> <page-index>
+    // Used to produce the reference screenshots in docs/screenshots.
+    const QStringList args = app.arguments();
+    const int idx = args.indexOf("--screenshot");
+    if (idx >= 0 && idx + 2 < args.size()) {
+        const QString path = args.at(idx + 1);
+        const int page = args.at(idx + 2).toInt();
+        MainWindow window;
+        window.resize(1440, 900);
+        window.show();
+        QTimer::singleShot(600, [&window, path, page, &app] {
+            if (page >= 0 && page < window.navCount()) window.selectPage(page);
+            QCoreApplication::processEvents();
+            window.grab().save(path);
+            app.quit();
+        });
+        return app.exec();
+    }
+
     MainWindow window;
     window.show();
     return app.exec();

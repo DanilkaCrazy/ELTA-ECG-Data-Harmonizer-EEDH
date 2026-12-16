@@ -4,30 +4,15 @@
   "configurePresets": [
     {
       "name": "msvc-x64",
-      "displayName": "MSVC x64 (Visual Studio 17 2022)",
-      "description": "Debug/Release multi-config build with the VS2022 toolchain. Qt, HDF5 and PostgreSQL adapters stay disabled.",
+      "displayName": "ELTA Data Studio — MSVC x64 (GUI included)",
+      "description": "Qt 6.8.1 desktop GUI, tests and optional ONNX Runtime are always part of this preset.",
       "generator": "Visual Studio 17 2022",
       "architecture": "x64",
       "binaryDir": "${sourceDir}/build/msvc-x64",
       "cacheVariables": {
         "CMAKE_CONFIGURATION_TYPES": "Debug;Release",
-        "ELTA_BUILD_TESTS": "ON",
-        "ELTA_BUILD_CLI": "ON",
-        "ELTA_BUILD_GUI": "OFF",
-        "ELTA_WITH_HDF5": "OFF",
-        "ELTA_WITH_POSTGRES": "OFF"
-      }
-    },
-    {
-      "name": "msvc-x64-full",
-      "displayName": "MSVC x64 with Qt, HDF5 and PostgreSQL",
-      "inherits": "msvc-x64",
-      "binaryDir": "${sourceDir}/build/msvc-x64-full",
-      "cacheVariables": {
-        "ELTA_BUILD_GUI": "ON",
-        "ELTA_WITH_HDF5": "ON",
-        "ELTA_WITH_POSTGRES": "ON",
-        "CMAKE_PREFIX_PATH": "C:/Qt/6.8.1/msvc2022_64"
+        "CMAKE_PREFIX_PATH": "C:/Qt/6.8.1/msvc2022_64",
+        "ELTA_WITH_ONNX": "ON"
       }
     }
   ],

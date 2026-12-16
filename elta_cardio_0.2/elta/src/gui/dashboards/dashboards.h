@@ -28,7 +28,7 @@ protected:
 class HomeDashboard : public Dashboard
 {
 public:
-    explicit HomeDashboard(IRecordRepository* repo) : Dashboard("Добро пожаловать в ELTA"), m_repo(repo) {
+    explicit HomeDashboard(IRecordRepository* repo) : Dashboard("Добро пожаловать в ELTA Data Studio"), m_repo(repo) {
         auto* stats = new QHBoxLayout;
         m_kpi = new QLabel("0");
         m_kpi->setObjectName("kpiRecords");
