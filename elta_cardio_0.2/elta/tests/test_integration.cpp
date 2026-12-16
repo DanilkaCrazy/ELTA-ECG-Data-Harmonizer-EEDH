@@ -9,8 +9,8 @@ private slots:
     void test_all_sections_construct()
     {
         MainWindow window;
-        QCOMPARE(window.navCount(), 8);
-        QCOMPARE(QStringList(MainWindow::items()).size(), 8);
+        QCOMPARE(window.navCount(), 9);
+        QCOMPARE(QStringList(MainWindow::items()).size(), 9);
         for (int i = 0; i < window.navCount(); ++i)
             QVERIFY(window.pageAt(i) != nullptr);
     }

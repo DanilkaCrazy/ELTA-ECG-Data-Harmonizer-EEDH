@@ -14,3 +14,4 @@ QObject* createModelsTest();
 QObject* createMetricsTest();
 QObject* createExperimentsUiTest();
 QObject* createIntegrationTest();
+QObject* createResamplerTest();

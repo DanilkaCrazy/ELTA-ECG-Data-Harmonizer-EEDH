@@ -59,3 +59,8 @@ endif()
 if(WIN32)
   add_custom_command(TARGET elta POST_BUILD COMMAND Qt6::windeployqt $<TARGET_FILE:elta>)
 endif()
+
+# Небольшой реальный WFDB-набор для проверки сканера и экрана импорта.
+add_custom_command(TARGET elta POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+          "${CMAKE_CURRENT_SOURCE_DIR}/demo_data" "$<TARGET_FILE_DIR:elta>/demo_data")
