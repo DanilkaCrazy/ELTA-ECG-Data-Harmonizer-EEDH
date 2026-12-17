@@ -16,3 +16,4 @@ QObject* createExperimentsUiTest();
 QObject* createIntegrationTest();
 QObject* createResamplerTest();
 QObject* createShellTest();
+QObject* createSchemaContractTest();

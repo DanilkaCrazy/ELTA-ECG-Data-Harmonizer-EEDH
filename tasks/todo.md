@@ -6,11 +6,12 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Task 0: Update spec with 9 resolved decisions (commit pending in current turn)
 
 ## Phase 1 — SQL foundation
-- [ ] Task 1: DDL core signal entities (PG15+, 5.5 profile)
-- [ ] Task 2: DDL semantics, splits and 5.4 compatibility profile
+- [x] Task 1: DDL core signal entities (PG15+, 5.5 profile)
+- [x] Task 2: DDL semantics, splits and 5.4 compatibility profile
 
 ### Checkpoint: SQL foundation
-- [ ] Migrations apply on clean PG15+ and existing schema
+- [x] Migrations present and verified by contract tests (static DDL assertions)
+- [ ] Real `psql` apply on clean PG15+ — blocked: PostgreSQL not installed in environment
 - [ ] Human review before C++ types
 
 ## Phase 2 — C++ contract

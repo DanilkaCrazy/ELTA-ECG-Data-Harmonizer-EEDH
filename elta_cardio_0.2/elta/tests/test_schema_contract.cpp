@@ -1,0 +1,57 @@
+#include <QtTest>
+#include <QFile>
+#include <QDir>
+#include "test_registry.h"
+
+class SchemaContractTest : public QObject
+{
+    Q_OBJECT
+private slots:
+    void test_core_ddl_contract()
+    {
+        const QString path = QString(ELTA_TEST_SOURCE_DIR) + "/migrations/002_elta_extension.sql";
+        QVERIFY2(QFile::exists(path), qPrintable(path));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString sql = QString::fromUtf8(f.readAll());
+        QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.ecg_dataset"));
+        QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.ecg_source_record"));
+        QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.ecg_signal"));
+        QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.ecg_channel"));
+        QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.ecg_processing_run"));
+        QVERIFY(sql.contains("omop_procedure_occurrence_id BIGINT NULL"));
+        QVERIFY(sql.contains("native_fs_hz DOUBLE PRECISION"));
+        QVERIFY(sql.contains("sample_representation TEXT NOT NULL"));
+        QVERIFY(sql.contains("UNIQUE NULLS NOT DISTINCT"));
+        QVERIFY(sql.contains("REFERENCES elta.ecg_dataset"));
+    }
+
+    void test_semantics_ddl_contract()
+    {
+        const QString path = QString(ELTA_TEST_SOURCE_DIR) + "/migrations/002_elta_extension.sql";
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString sql = QString::fromUtf8(f.readAll());
+        QVERIFY(sql.contains("elta.ecg_annotation"));
+        QVERIFY(sql.contains("elta.ecg_concept_map"));
+        QVERIFY(sql.contains("elta.ecg_dataset_split"));
+        QVERIFY(sql.contains("elta.ecg_split_membership"));
+        QVERIFY(sql.contains("target_standard_concept_id BIGINT"));
+        QVERIFY(sql.contains("elta_code TEXT"));
+        QVERIFY(sql.contains("'TRAIN','VALIDATION','TEST','USER'"));
+        QVERIFY(sql.contains("'RECORD','RHYTHM','BEAT','WAVEFORM','EVENT','QUALITY'"));
+    }
+
+    void test_cdm_profiles_contract()
+    {
+        const QString root = QString(ELTA_TEST_SOURCE_DIR) + "/migrations";
+        QVERIFY(QFile::exists(root + "/001_omop_cdm55.sql"));
+        QVERIFY(QFile::exists(root + "/003_omop_cdm54_compat.sql"));
+        QFile f(root + "/001_omop_cdm55.sql");
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(f.readAll()).contains("'5.5'"));
+    }
+};
+
+QObject* createSchemaContractTest() { return new SchemaContractTest; }
+#include "test_schema_contract.moc"
