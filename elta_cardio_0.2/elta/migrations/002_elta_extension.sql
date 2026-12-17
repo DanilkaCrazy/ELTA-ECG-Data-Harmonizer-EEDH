@@ -206,3 +206,8 @@ CREATE TABLE IF NOT EXISTS elta.ecg_split_membership (
     PRIMARY KEY (split_id, source_record_id),
     UNIQUE (split_id, subject_key)
 );
+
+COMMENT ON COLUMN elta.ecg_signal.omop_procedure_occurrence_id IS
+    'Ссылка на procedure_occurrence официальной схемы OMOP; NULL если процедура не подтверждена источником';
+COMMENT ON COLUMN elta.ecg_annotation.target_standard_concept_id IS
+    'Стандартный concept_id; локальные термины хранятся в elta.ecg_concept_map.elta_code';

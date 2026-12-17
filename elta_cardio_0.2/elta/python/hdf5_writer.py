@@ -5,11 +5,13 @@ Reads real float32 samples from descriptor['data_path'] (raw little-endian),
 validates shape [channels, samples], finite policy, then writes chunked datasets.
 """
 import json
-import math
+import os
 import sys
 
 import h5py
 import numpy as np
+
+BLOCK_SAMPLES = 100_000
 
 
 def fail(message: str) -> int:
@@ -27,18 +29,28 @@ def main() -> int:
         return fail("data_path is required: signal samples must be provided")
     n_ch = int(d["channel_count"])
     n_samples = int(d["sample_count"])
-    samples = np.fromfile(data_path, dtype="<f4")
-    if samples.size != n_ch * n_samples:
-        return fail(f"shape mismatch: got {samples.size}, expected {n_ch * n_samples}")
-    array = samples.reshape((n_ch, n_samples))
-    if not d.get("allow_non_finite", False) and not np.isfinite(array).all():
-        return fail("non-finite sample and allow_non_finite is false")
+    expected_bytes = n_ch * n_samples * 4
+    actual_bytes = os.path.getsize(data_path)
+    if actual_bytes != expected_bytes:
+        return fail(f"shape mismatch: {actual_bytes} bytes, expected {expected_bytes}")
 
     with h5py.File(sys.argv[2], "w") as h5:
         signal = h5.create_group("signal")
         dataset = signal.create_dataset(
-            "data", data=array, dtype="f4", chunks=True, compression="gzip"
+            "data", shape=(n_ch, n_samples), dtype="f4", chunks=True, compression="gzip"
         )
+        # Потоковая запись: исходный файл читается блоками, весь сигнал не держится в памяти.
+        with open(data_path, "rb") as source:
+            start = 0
+            while start < n_samples:
+                count = min(BLOCK_SAMPLES, n_samples - start)
+                block = np.fromfile(source, dtype="<f4", count=n_ch * count)
+                if block.size != n_ch * count:
+                    return fail("short read from source file")
+                if not d.get("allow_non_finite", False) and not np.isfinite(block).all():
+                    return fail("non-finite sample and allow_non_finite is false")
+                dataset[:, start:start + count] = block.reshape((n_ch, count))
+                start += count
         dataset.attrs["axis_order"] = d["time"]["axis_order"]
         signal.attrs["sample_representation"] = d["signal"]["sample_representation"]
         channels = h5.create_group("channels")

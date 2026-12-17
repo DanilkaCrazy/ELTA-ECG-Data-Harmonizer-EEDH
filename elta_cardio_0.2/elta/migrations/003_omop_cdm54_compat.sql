@@ -1,10 +1,7 @@
--- OMOP CDM 5.4 — профиль совместимости на официальных DDL OHDSI.
-\ir ../vendor/ohdsi/5.4/postgresql/OMOPCDM_postgresql_5.4_ddl.sql
-\ir ../vendor/ohdsi/5.4/postgresql/OMOPCDM_postgresql_5.4_primary_keys.sql
-\ir ../vendor/ohdsi/5.4/postgresql/OMOPCDM_postgresql_5.4_indices.sql
-\ir ../vendor/ohdsi/5.4/postgresql/OMOPCDM_postgresql_5.4_constraints.sql
-
-COMMENT ON COLUMN elta.ecg_signal.omop_procedure_occurrence_id IS
-    'Ссылка на procedure_occurrence от официальной схемы OMOP; NULL если процедура не подтверждена';
-COMMENT ON COLUMN elta.ecg_annotation.target_standard_concept_id IS
-    'Стандартный concept_id; локальные термины — в elta.ecg_concept_map.elta_code';
+-- Профиль совместимости OMOP CDM 5.4 на официальных DDL OHDSI.
+-- Комментарии к колонкам elta.* перенесены в 002_elta_extension.sql,
+-- чтобы не зависеть от порядка выполнения миграций.
+\ir generated/5.4/OMOPCDM_postgresql_5.4_ddl.sql
+\ir generated/5.4/OMOPCDM_postgresql_5.4_primary_keys.sql
+\ir generated/5.4/OMOPCDM_postgresql_5.4_indices.sql
+\ir generated/5.4/OMOPCDM_postgresql_5.4_constraints.sql

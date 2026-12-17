@@ -25,6 +25,14 @@ jobs:
       MIG: elta_cardio_0.2/elta/migrations
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare OHDSI DDL templates (schema substitution)
+        run: |
+          python3 elta_cardio_0.2/elta/scripts/prepare_cdm_sql.py \
+            elta_cardio_0.2/elta/vendor/ohdsi \
+            elta_cardio_0.2/elta/migrations/generated public
+          if grep -R "@cdmDatabaseSchema" elta_cardio_0.2/elta/migrations/generated; then
+            echo "unsubstituted template token" && exit 1
+          fi
       - name: Apply OMOP CDM 5.5 + ELTA extension
         run: |
           createdb -h localhost -U postgres elta_cdm55

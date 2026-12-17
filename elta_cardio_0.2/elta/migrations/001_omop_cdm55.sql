@@ -1,7 +1,7 @@
 -- Канонический профиль OMOP CDM 5.5.
--- Используются официальные DDL OHDSI CommonDataModel (vendor/ohdsi/5.5/postgresql).
--- \ir разрешает пути относительно каталога этого файла.
-\ir ../vendor/ohdsi/5.5/postgresql/OMOPCDM_postgresql_5.5_ddl.sql
-\ir ../vendor/ohdsi/5.5/postgresql/OMOPCDM_postgresql_5.5_primary_keys.sql
-\ir ../vendor/ohdsi/5.5/postgresql/OMOPCDM_postgresql_5.5_indices.sql
-\ir ../vendor/ohdsi/5.5/postgresql/OMOPCDM_postgresql_5.5_constraints.sql
+-- Официальные шаблоны OHDSI подготовлены scripts/prepare_cdm_sql.py:
+-- @cdmDatabaseSchema заменён на public. Оригиналы остаются в vendor/ohdsi.
+\ir generated/5.5/OMOPCDM_postgresql_5.5_ddl.sql
+\ir generated/5.5/OMOPCDM_postgresql_5.5_primary_keys.sql
+\ir generated/5.5/OMOPCDM_postgresql_5.5_indices.sql
+\ir generated/5.5/OMOPCDM_postgresql_5.5_constraints.sql

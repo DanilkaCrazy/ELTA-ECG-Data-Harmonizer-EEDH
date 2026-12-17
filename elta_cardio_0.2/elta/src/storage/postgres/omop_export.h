@@ -12,11 +12,18 @@ struct OmopClinicalFact {
     std::optional<qint64> eventFieldConceptId;
 };
 
-struct OmopExportBatch {
-    QStringList statements;
+struct OmopStatement {
+    QString sql;
     QVariantList parameters;
 };
 
-// Domain-aware export: only facts whose target concept belongs to the given OMOP domain
-// are written to that domain table. Values are returned as bound parameters.
-OmopExportBatch buildOmopExport(const QVector<OmopClinicalFact>& facts, const QString& cdmProfile);
+struct OmopExportBatch {
+    QString profile;
+    QVector<OmopStatement> statements;
+};
+
+// conceptDomainById: concept_id → domain_id из локального снимка словаря.
+// Факт отклоняется, если заявленный домен не совпадает со словарём.
+OmopExportBatch buildOmopExport(const QVector<OmopClinicalFact>& facts,
+                                const QString& cdmProfile,
+                                const QHash<qint64, QString>& conceptDomainById = {});

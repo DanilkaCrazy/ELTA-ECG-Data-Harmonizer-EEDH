@@ -40,10 +40,11 @@ Issue draft: `docs/reviews/2026-12-17-contract-hardening-issue.md`
 - [x] HDF5 writer принимает и записывает реальные массивы сигнала
 - [x] Добавлен HDF5 reader и round-trip тест
 - [x] Исправлено поле start_time и временная семантика
-- [x] Официальные DDL OHDSI используются как основа OMOP 5.5/5.4
+- [x] Официальные DDL OHDSI используются как основа OMOP 5.5/5.4 (подстановка @cdmDatabaseSchema → public через scripts/prepare_cdm_sql.py)
 - [x] Минимальная схема переименована в OMOP_MINIMAL_TEST_PROFILE (fixture)
-- [x] OMOP exporter разделён по доменам
+- [x] OMOP exporter разделён по доменам; параметры привязаны к оператору; проверка domain_id по словарю; профиль 5.4 влияет на SQL
 - [x] Удалены CURRENT_DATE, 0, фиктивные person_id и некорректные плейсхолдеры
 - [ ] Добавлены реальные fixtures WFDB, CSV и PTB-XL — пока контрактные фикстуры
 - [x] Проверяется повторный импорт и уникальность fingerprint
-- [ ] CI-прогон с PostgreSQL и реальной проверкой миграций — workflow добавлен, локально psql недоступен
+- [ ] CI-прогон с PostgreSQL и реальной проверкой миграций — workflow исправлен (generate → 5.5/5.4 → 002); локально psql недоступен, результат удалённого CI проверяется после push
+- [x] HDF5 writer читает исходный файл блоками (BLOCK_SAMPLES), не загружая весь сигнал в память

@@ -13,9 +13,14 @@ private slots:
         QFile f(root + "/migrations/001_omop_cdm55.sql");
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QString sql = QString::fromUtf8(f.readAll());
-        QVERIFY(sql.contains("\\ir ../vendor/ohdsi/5.5/postgresql/OMOPCDM_postgresql_5.5_ddl.sql"));
+        QVERIFY(sql.contains("\\ir generated/5.5/OMOPCDM_postgresql_5.5_ddl.sql"));
         QVERIFY(QFile::exists(root + "/vendor/ohdsi/5.5/postgresql/OMOPCDM_postgresql_5.5_ddl.sql"));
         QVERIFY(QFile::exists(root + "/vendor/ohdsi/5.4/postgresql/OMOPCDM_postgresql_5.4_ddl.sql"));
+        QFile generated(root + "/migrations/generated/5.5/OMOPCDM_postgresql_5.5_ddl.sql");
+        QVERIFY(generated.open(QIODevice::ReadOnly));
+        const QString prepared = QString::fromUtf8(generated.readAll());
+        QVERIFY(prepared.contains("CREATE TABLE public.person"));
+        QVERIFY(!prepared.contains("@cdmDatabaseSchema"));
         QVERIFY(QFile::exists(root + "/tests/fixtures/omop_minimal_test_profile.sql"));
     }
 
@@ -64,7 +69,9 @@ private slots:
         QVERIFY(QFile::exists(root + "/003_omop_cdm54_compat.sql"));
         QFile f(root + "/003_omop_cdm54_compat.sql");
         QVERIFY(f.open(QIODevice::ReadOnly));
-        QVERIFY(QString::fromUtf8(f.readAll()).contains("\\ir ../vendor/ohdsi/5.4/postgresql/"));
+        const QString sql54 = QString::fromUtf8(f.readAll());
+        QVERIFY(sql54.contains("\\ir generated/5.4/"));
+        QVERIFY(!sql54.contains("COMMENT ON COLUMN"));
     }
 };
 
