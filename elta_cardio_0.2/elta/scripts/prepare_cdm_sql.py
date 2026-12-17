@@ -30,6 +30,12 @@ def main() -> int:
             if TEMPLATE not in text:
                 print(f"warning: {name} has no {TEMPLATE}", file=sys.stderr)
             (target / name).write_text(text.replace(TEMPLATE, schema), encoding="utf-8")
+        # OHDSI 5.4 primary_keys не создаёт UNIQUE на vocabulary, хотя constraints ссылается на него.
+        if version == "5.4":
+            (target / "elta_vocabulary_unique.sql").write_text(
+                f"ALTER TABLE {schema}.vocabulary ADD CONSTRAINT unq_vocabulary UNIQUE (vocabulary_id);\n",
+                encoding="utf-8",
+            )
     return 0
 
 

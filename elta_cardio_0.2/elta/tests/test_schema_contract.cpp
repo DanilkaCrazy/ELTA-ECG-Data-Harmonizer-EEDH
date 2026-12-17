@@ -71,6 +71,8 @@ private slots:
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QString sql54 = QString::fromUtf8(f.readAll());
         QVERIFY(sql54.contains("\\ir generated/5.4/"));
+        QVERIFY(sql54.contains("elta_vocabulary_unique.sql"));
+        QVERIFY(QFile::exists(root + "/migrations/generated/5.4/elta_vocabulary_unique.sql"));
         QVERIFY(!sql54.contains("COMMENT ON COLUMN"));
     }
 };
