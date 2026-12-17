@@ -11,17 +11,20 @@ public:
     QVector<EcgRecord> records;
     QVector<AttentionRegion> attention;
     QVector<double> verticalScales;
+    QVector<int> leads;
     double start = 0.0, span = 5.0, cursor = 0.0, amp = 1.0;
     bool grid = true;
 
     void setRecords(const QVector<EcgRecord>& r) {
         records = r;
         verticalScales.resize(r.size(), 1.0);
+        leads.resize(r.size(), 0);
         update();
     }
     void setAttention(const QVector<AttentionRegion>& a) { attention = a; update(); }
     void setStart(double v) { start = std::max(0.0, v); update(); }
     void setSpan(double v) { span = std::max(0.25, v); update(); }
+    void setLeads(const QVector<int>& values) { leads = values; update(); }
 
     double fsFor(const AttentionRegion& a) const {
         for (const auto& r : records) {
@@ -58,8 +61,9 @@ protected:
         const double rowH = double(height()) / n;
         for (int i = 0; i < records.size(); ++i) {
             const EcgRecord& r = records[i];
-            if (r.signal.channels.isEmpty()) continue;
-            const auto& d = r.signal.channels.first();
+            const int leadIndex = leads.value(i, 0);
+            if (r.signal.channels.isEmpty() || leadIndex >= r.signal.channels.size()) continue;
+            const auto& d = r.signal.channels[leadIndex];
             const double mid = rowH * (i + 0.5);
             const double scale = rowH / 4 * amp * verticalScale(i);
             const qsizetype first = qsizetype(start * r.signal.nativeFs);
@@ -73,7 +77,7 @@ protected:
             p.setPen(QPen(QColor("#087FC4"), 1));
             p.drawPolyline(poly);
             p.setPen(QPen(QColor("#303B45")));
-            p.drawText(8, int(rowH * i) + 16, r.sourceKey + " · " + r.channels.value(0).canonicalLead);
+            p.drawText(8, int(rowH * i) + 16, r.sourceKey + " · " + r.channels.value(leadIndex).canonicalLead);
         }
         // Attention overlays: translucent orange bands, no decorative dots.
         for (const auto& a : attention) {

@@ -1,6 +1,7 @@
 #pragma once
 #include <QtWidgets>
 #include "gui/common/ui_kit.h"
+#include "gui/common/icons.h"
 #include "gui/workstation/workstation.h"
 #include "gui/common/charts.h"
 #include "ports/ports.h"
@@ -8,6 +9,7 @@
 #include "analysis/signal/resampler.h"
 #include <functional>
 #include <algorithm>
+#include <cmath>
 
 class DropTrackView : public TrackView
 {
@@ -32,18 +34,21 @@ protected:
 class WorkstationPage : public QWidget
 {
 public:
-    WorkstationPage(IRecordRepository* repo, QSharedPointer<AppState> state, QWidget* parent = nullptr)
-        : QWidget(parent), m_repo(repo), m_state(std::move(state))
+    WorkstationPage(IRecordRepository* repo, QSharedPointer<AppState> state,
+                    std::function<void(int)> navigate = {}, QWidget* parent = nullptr)
+        : QWidget(parent), m_repo(repo), m_state(std::move(state)), m_navigate(std::move(navigate))
     {
         auto* root = new QVBoxLayout(this);
         root->setContentsMargins(8, 8, 8, 8);
         root->setSpacing(6);
 
         auto* top = new QHBoxLayout;
-        auto* add = new QPushButton("+ Добавить запись");
-        auto* save = new QPushButton("Сохранить сессию");
-        m_play = ui::primary("Воспроизвести");
-        m_stop = new QPushButton("Стоп");
+        auto* add = new QPushButton(ico::make(ico::Kind::Add), "+ Добавить запись");
+        auto* save = new QPushButton(ico::make(ico::Kind::Save), "Сохранить сессию");
+        m_play = new QPushButton(ico::make(ico::Kind::Play), "Воспроизвести");
+        m_play->setProperty("role", "primary");
+        m_stop = new QPushButton(ico::make(ico::Kind::Stop), "Стоп");
+        m_delete = new QPushButton(ico::make(ico::Kind::Delete), "Удалить запись");
         m_speed = new QComboBox;
         m_speed->addItems({"0.25x", "0.5x", "1x", "2x", "4x"});
         m_speed->setCurrentIndex(2);
@@ -51,7 +56,7 @@ public:
         m_grid = new QCheckBox("Сетка ЭКГ");
         m_grid->setChecked(true);
         top->addWidget(add); top->addWidget(save); top->addWidget(m_play); top->addWidget(m_stop);
-        top->addWidget(m_speed); top->addWidget(m_position); top->addWidget(m_grid); top->addStretch();
+        top->addWidget(m_delete); top->addWidget(m_speed); top->addWidget(m_position); top->addWidget(m_grid); top->addStretch();
         root->addLayout(top);
 
         auto* body = new QHBoxLayout;
@@ -62,8 +67,16 @@ public:
         m_search->setPlaceholderText("Поиск записей...");
         left->addWidget(m_search);
         auto* filters = new QHBoxLayout;
-        for (const auto& name : {"Все", "12 отв.", "500 Гц", "VT / AF"})
-            filters->addWidget(ui::chip(name));
+        m_poolFilters = new QButtonGroup(this);
+        const QStringList filterNames{"Все", "12 отв.", "500 Гц", "VT / AF"};
+        for (int i = 0; i < filterNames.size(); ++i) {
+            auto* chip = ui::chip(filterNames[i]);
+            chip->setChecked(i == 0);
+            chip->setToolTip(filterNames[i]);
+            m_poolFilters->addButton(chip, i);
+            filters->addWidget(chip);
+        }
+        connect(m_poolFilters, &QButtonGroup::idClicked, this, &WorkstationPage::applyPoolFilter);
         left->addLayout(filters);
         m_pool = new QListWidget;
         m_pool->setDragEnabled(true);
@@ -112,11 +125,23 @@ public:
             m_leadChecks << c;
             leads->addWidget(c, i / 6, i % 6);
         }
+        for (auto* c : m_leadChecks)
+            connect(c, &QCheckBox::toggled, this, &WorkstationPage::applyLeads);
         right->addLayout(leads);
         right->addWidget(ui::label("Операции", "section"));
         auto* ops = new QHBoxLayout;
-        for (const auto& name : {"Частота", "Отведения", "Фильтрация"})
-            ops->addWidget(ui::chip(name));
+        m_opFilters = new QButtonGroup(this);
+        const QStringList opNames{"Частота", "Отведения", "Фильтрация"};
+        for (int i = 0; i < opNames.size(); ++i) {
+            auto* chip = ui::chip(opNames[i]);
+            chip->setChecked(i == 0);
+            m_opFilters->addButton(chip, i);
+            ops->addWidget(chip);
+        }
+        connect(m_opFilters, &QButtonGroup::idClicked, this, [this](int id) {
+            if (id == 0 && m_navigate) m_navigate(4);
+            else if (id == 2) QMessageBox::information(this, "Фильтрация", "Фильтры доступны в разделе «Сигнальная обработка».");
+        });
         right->addLayout(ops);
         right->addWidget(ui::label("Нормализация"));
         right->addWidget(ui::label("Сегментация"));
@@ -136,7 +161,7 @@ public:
         right->addStretch();
         auto* inspector = new QWidget;
         inspector->setLayout(right);
-        inspector->setFixedWidth(300);
+        inspector->setFixedWidth(340);
         auto* scrollArea = new QScrollArea;
         scrollArea->setWidget(inspector);
         scrollArea->setWidgetResizable(true);
@@ -180,6 +205,21 @@ public:
         connect(add, &QPushButton::clicked, this, [this] {
             if (m_pool->currentRow() >= 0) addByKey(m_pool->currentItem()->text());
         });
+        connect(m_delete, &QPushButton::clicked, this, [this] {
+            const int row = m_pool->currentRow();
+            if (row < 0) return;
+            const QString key = m_pool->item(row)->text();
+            if (QMessageBox::question(this, "Удалить запись?",
+                                      "Удалить запись " + key + " из проекта? Исходные файлы не удаляются.",
+                                      QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) return;
+            m_repo->removeByKey(key);
+            m_state->deletedKeys << key;
+            m_state->recentTasks.prepend("Удалена запись: " + key);
+            for (int i = m_tracks.size() - 1; i >= 0; --i)
+                if (m_tracks[i].sourceKey == key) m_tracks.remove(i);
+            m_view->setRecords(m_tracks);
+            refresh();
+        });
         connect(save, &QPushButton::clicked, this, [this] {
             const QString path = QFileDialog::getSaveFileName(this, "Сохранить сессию", {}, "*.json");
             if (path.isEmpty()) return;
@@ -207,6 +247,8 @@ private:
     void reloadPool()
     {
         m_records = m_repo ? m_repo->records() : QVector<EcgRecord>{};
+        m_byKey.clear();
+        for (const auto& r : m_records) m_byKey.insert(r.sourceKey, r);
         m_pool->clear();
         for (const auto& r : m_records) {
             auto* item = new QListWidgetItem(r.sourceKey);
@@ -232,6 +274,37 @@ private:
                 updateStatus();
                 return;
             }
+    }
+
+    void applyPoolFilter(int id)
+    {
+        const QString text = m_search->text();
+        for (int i = 0; i < m_pool->count(); ++i) {
+            auto* item = m_pool->item(i);
+            const EcgRecord r = m_byKey.value(item->text());
+            bool show = item->text().contains(text, Qt::CaseInsensitive);
+            if (id == 1) show = show && r.channels.size() == 12;
+            if (id == 2) show = show && std::abs(r.signal.nativeFs - 500.0) < 1.0;
+            if (id == 3) show = show && (r.datasetId.contains("MIT", Qt::CaseInsensitive));
+            item->setHidden(!show);
+        }
+    }
+
+    void applyLeads()
+    {
+        if (m_pool->currentRow() < 0) return;
+        const QString key = m_pool->currentItem()->text();
+        int track = -1;
+        for (int i = 0; i < m_tracks.size(); ++i)
+            if (m_tracks[i].sourceKey == key) { track = i; break; }
+        if (track < 0) return;
+        QVector<int> indices;
+        for (int i = 0; i < m_leadChecks.size(); ++i)
+            if (m_leadChecks[i]->isChecked()) indices << i;
+        QVector<int> all = m_view->leads;
+        all.resize(std::max<qsizetype>(all.size(), track + 1), 0);
+        all[track] = indices.isEmpty() ? 0 : indices.first();
+        m_view->setLeads(all);
     }
 
     void updateInspector(const EcgRecord& r)
@@ -280,6 +353,9 @@ private:
 
     IRecordRepository* m_repo;
     QSharedPointer<AppState> m_state;
+    std::function<void(int)> m_navigate;
+    QHash<QString, EcgRecord> m_byKey;
+    QButtonGroup *m_poolFilters, *m_opFilters;
     QVector<EcgRecord> m_records, m_tracks;
     QListWidget* m_pool;
     QLineEdit* m_search;
@@ -291,7 +367,7 @@ private:
     QSpinBox* m_targetFs;
     QCheckBox* m_antiAlias;
     QComboBox* m_scope;
-    QPushButton *m_play, *m_stop, *m_apply;
+    QPushButton *m_play, *m_stop, *m_apply, *m_delete;
     QComboBox* m_speed;
     QCheckBox* m_grid;
     QTimer* m_timer;

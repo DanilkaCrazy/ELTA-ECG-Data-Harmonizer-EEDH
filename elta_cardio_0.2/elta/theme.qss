@@ -1,6 +1,9 @@
 /* ELTA Data Studio — tokens: turquoise #00C6CE, blue #00A6DF/#087FC4,
    background #F5FAFC, surface #FFFFFF, text #303B45/#7C8994, border #DCE8ED. */
-QWidget { background:#F5FAFC; color:#303B45; font:9pt "Segoe UI"; }
+QWidget { background:#F5FAFC; color:#303B45; font:10pt "Segoe UI"; }
+#topBar { background:#FFFFFF; border-bottom:1px solid #DCE8ED; }
+#appTitle { font-size:13pt; font-weight:700; color:#087FC4; }
+#nav::item { min-height:22px; }
 QLabel { background:transparent; }
 QLabel[role="title"] { font-size:17pt; font-weight:600; color:#303B45; }
 QLabel[role="section"] { font-size:11pt; font-weight:600; color:#303B45; }

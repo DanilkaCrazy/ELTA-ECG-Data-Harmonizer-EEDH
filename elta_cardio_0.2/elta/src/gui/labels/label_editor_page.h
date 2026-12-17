@@ -1,6 +1,7 @@
 #pragma once
 #include <QtWidgets>
 #include "gui/common/ui_kit.h"
+#include "gui/common/icons.h"
 #include "app/app_state.h"
 #include "analysis/labels/label_engine.h"
 #include "adapters/wfdb/annotation_reader.h"
@@ -19,7 +20,7 @@ public:
         left->addWidget(ui::label("Редактор диагностических меток", "title"));
         left->addWidget(ui::label("Унификация исходных меток датасетов, SNOMED CT, SCP-ECG и классов ELTA", "muted"));
         head->addLayout(left, 1);
-        auto* addRule = new QPushButton("Добавить правило");
+        auto* addRule = new QPushButton(ico::make(ico::Kind::Add), "Добавить правило");
         m_confirm = ui::primary("Подтвердить соответствие");
         connect(addRule, &QPushButton::clicked, this, [this] {
             bool ok = false;
@@ -46,8 +47,15 @@ public:
         root->addLayout(head);
 
         auto* tabs = new QHBoxLayout;
-        for (const auto& name : {"Все метки", "SNOMED CT", "SCP-ECG", "Классы ELTA", "UNMAPPED", "UNKNOWN"})
-            tabs->addWidget(ui::chip(name));
+        m_tabs = new QButtonGroup(this);
+        const QStringList tabNames{"Все метки", "SNOMED CT", "SCP-ECG", "Классы ELTA", "UNMAPPED", "UNKNOWN"};
+        for (int i = 0; i < tabNames.size(); ++i) {
+            auto* chip = ui::chip(tabNames[i]);
+            chip->setChecked(i == 0);
+            m_tabs->addButton(chip, i);
+            tabs->addWidget(chip);
+        }
+        connect(m_tabs, &QButtonGroup::idClicked, this, &LabelEditorPage::applyFilter);
         root->addLayout(tabs);
 
         auto* cards = new QHBoxLayout;
@@ -78,6 +86,24 @@ public:
             m_table->setCurrentCell(0, 0);
         else
             showLabel(m_table->currentRow());
+        applyFilter(m_tabs->checkedId());
+    }
+
+    void applyFilter(int id)
+    {
+        for (int r = 0; r < m_table->rowCount(); ++r) {
+            const auto& l = m_state->labels[r];
+            bool show = true;
+            switch (id) {
+            case 1: show = l.sourceSystem == "SNOMED CT"; break;
+            case 2: show = l.sourceSystem == "SCP-ECG"; break;
+            case 3: show = !l.canonicalConcept.isEmpty(); break;
+            case 4: show = l.status == LabelStatus::Unmapped; break;
+            case 5: show = l.status == LabelStatus::Unknown; break;
+            default: break;
+            }
+            m_table->setRowHidden(r, !show);
+        }
     }
 
 private:
@@ -136,6 +162,7 @@ private:
     }
 
     QSharedPointer<AppState> m_state;
+    QButtonGroup* m_tabs;
     QTableWidget* m_table;
     QFrame *m_original, *m_normalized;
     QPushButton* m_confirm;

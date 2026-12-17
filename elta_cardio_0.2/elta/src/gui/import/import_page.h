@@ -2,14 +2,17 @@
 #include <QtWidgets>
 #include <QtConcurrent>
 #include "gui/common/ui_kit.h"
+#include "gui/common/icons.h"
+#include "ports/ports.h"
 #include "adapters/scan/scanner.h"
 #include "app/app_state.h"
 
 class ImportPage : public QWidget
 {
 public:
-    ImportPage(QSharedPointer<AppState> state, std::function<void(const QString&)> openRecord, QWidget* parent = nullptr)
-        : QWidget(parent), m_state(std::move(state)), m_openRecord(std::move(openRecord))
+    ImportPage(IRecordRepository* repo, QSharedPointer<AppState> state,
+               std::function<void(const QString&)> openRecord, QWidget* parent = nullptr)
+        : QWidget(parent), m_repo(repo), m_state(std::move(state)), m_openRecord(std::move(openRecord))
     {
         auto* root = new QVBoxLayout(this);
         root->setContentsMargins(24, 20, 24, 20);
@@ -20,8 +23,9 @@ public:
         left->addWidget(ui::label("Импорт данных", "title"));
         left->addWidget(ui::label("Каталогизация файлов, определение WFDB/MAT-форматов и группировка связанных записей", "muted"));
         head->addLayout(left, 1);
-        auto* addFiles = new QPushButton("Добавить файлы");
-        m_scan = ui::primary("Сканировать папку");
+        auto* addFiles = new QPushButton(ico::make(ico::Kind::Add), "Добавить файлы");
+        m_scan = new QPushButton(ico::make(ico::Kind::Scan), "Сканировать папку");
+        m_scan->setProperty("role", "primary");
         connect(addFiles, &QPushButton::clicked, this, [this] {
             const auto files = QFileDialog::getOpenFileNames(this, "Файлы записей", {}, "*.hea *.mat *.csv *.h5 *.npy");
             if (!files.isEmpty()) {
@@ -84,6 +88,21 @@ public:
         root->addWidget(m_status);
         auto* footer = new QHBoxLayout;
         footer->addWidget(ui::label("Группировка по идентификаторам и связям файлов", "muted"), 1);
+        m_delete = new QPushButton(ico::make(ico::Kind::Delete), "Удалить выбранные");
+        connect(m_delete, &QPushButton::clicked, this, [this] {
+            int n = 0;
+            for (int r = 0; r < m_table->rowCount(); ++r)
+                if (m_table->item(r, 0) && m_table->item(r, 0)->checkState() == Qt::Checked) {
+                    const QString key = m_table->item(r, 1)->text();
+                    if (m_repo) m_repo->removeByKey(key);
+                    m_state->deletedKeys << key;
+                    m_state->importedKeys.removeAll(key);
+                    ++n;
+                }
+            m_state->recentTasks.prepend("Удалено записей из проекта: " + QString::number(n));
+            m_status->setText("Удалено записей из проекта: " + QString::number(n) + ". Исходные файлы не изменены.");
+        });
+        footer->addWidget(m_delete);
         m_import = ui::primary("Импортировать выбранные записи");
         m_import->setEnabled(false);
         connect(m_import, &QPushButton::clicked, this, [this] {
@@ -194,11 +213,12 @@ private:
         }
     }
 
+    IRecordRepository* m_repo;
     QSharedPointer<AppState> m_state;
     std::function<void(const QString&)> m_openRecord;
     QLineEdit* m_path;
     QPushButton* m_scan;
-    QPushButton* m_import;
+    QPushButton *m_import, *m_delete;
     QLabel *m_files, *m_groups, *m_unknown, *m_status;
     QButtonGroup* m_filters;
     QTableWidget* m_table;

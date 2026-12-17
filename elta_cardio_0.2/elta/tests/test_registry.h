@@ -15,3 +15,4 @@ QObject* createMetricsTest();
 QObject* createExperimentsUiTest();
 QObject* createIntegrationTest();
 QObject* createResamplerTest();
+QObject* createShellTest();

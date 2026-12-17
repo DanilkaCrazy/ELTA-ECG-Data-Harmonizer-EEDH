@@ -5,6 +5,7 @@ class IRecordRepository {
 public:
     virtual ~IRecordRepository() = default;
     virtual QVector<EcgRecord> records() const = 0;
+    virtual bool removeByKey(const QString&) { return false; }
 };
 
 class IModelRegistry {

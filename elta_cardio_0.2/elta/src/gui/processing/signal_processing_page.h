@@ -1,6 +1,7 @@
 #pragma once
 #include <QtWidgets>
 #include "gui/common/ui_kit.h"
+#include "gui/common/icons.h"
 #include "ports/ports.h"
 #include "app/app_state.h"
 #include "analysis/signal/resampler.h"
@@ -30,8 +31,19 @@ public:
         root->addLayout(head);
 
         auto* tabs = new QHBoxLayout;
-        for (const auto& name : {"Частота", "Отведения", "Фильтры", "Амплитуда", "Нормализация", "Сегментации", "Контроль"})
-            tabs->addWidget(ui::chip(name));
+        m_tabs = new QButtonGroup(this);
+        const QStringList tabNames{"Частота", "Отведения", "Фильтры", "Амплитуда", "Нормализация", "Сегментации", "Контроль"};
+        for (int i = 0; i < tabNames.size(); ++i) {
+            auto* chip = ui::chip(tabNames[i]);
+            chip->setChecked(i == 0);
+            m_tabs->addButton(chip, i);
+            tabs->addWidget(chip);
+        }
+        connect(m_tabs, &QButtonGroup::idClicked, this, [this, tabNames](int id) {
+            m_tabInfo->setText(tabNames.value(id));
+        });
+        m_tabInfo = ui::label("Частота", "muted");
+        tabs->addWidget(m_tabInfo);
         root->addLayout(tabs);
 
         auto* columns = new QHBoxLayout;
@@ -60,7 +72,7 @@ public:
         fl->addWidget(m_antiAlias);
         fl->addWidget(m_skip);
         auto* previewRow = new QHBoxLayout;
-        m_preview = new QPushButton("Предварительный просмотр");
+        m_preview = new QPushButton(ico::make(ico::Kind::Scan), "Предварительный просмотр");
         m_apply = ui::primary("Применить преобразование");
         previewRow->addWidget(m_preview);
         previewRow->addWidget(m_apply);
@@ -87,9 +99,25 @@ public:
         }
         ll->addLayout(m_leads);
         ll->addWidget(ui::label("Операции с отведениями", "section"));
-        ll->addWidget(new QPushButton("Выбрать существующие отведения"));
-        ll->addWidget(new QPushButton("Вычислить допустимые отведения"));
-        ll->addWidget(new QPushButton("Реконструировать отсутствующие отведения моделью"));
+        m_selectExisting = new QPushButton("Выбрать существующие отведения");
+        m_computeLeads = new QPushButton("Вычислить допустимые отведения");
+        m_reconstruct = new QPushButton("Реконструировать отсутствующие отведения моделью");
+        connect(m_selectExisting, &QPushButton::clicked, this, [this] {
+            QStringList names;
+            for (const auto& ch : m_current.channels) names << ch.canonicalLead;
+            for (int i = 0; i < m_leadChecks.size(); ++i)
+                m_leadChecks[i]->setChecked(names.contains(m_leadChecks[i]->text()));
+        });
+        connect(m_computeLeads, &QPushButton::clicked, this, [this] {
+            for (auto* c : m_leadChecks) c->setChecked(true);
+        });
+        connect(m_reconstruct, &QPushButton::clicked, this, [this] {
+            QMessageBox::information(this, "Реконструкция отведений",
+                "Будущий ML-модуль. Реконструированные каналы помечаются synthetic/model_reconstructed и не изменяют исходную запись.");
+        });
+        ll->addWidget(m_selectExisting);
+        ll->addWidget(m_computeLeads);
+        ll->addWidget(m_reconstruct);
         m_leadInfo = ui::label("12 отведений · исходная запись не изменяется", "muted");
         ll->addWidget(m_leadInfo);
         ll->addStretch();
@@ -135,7 +163,8 @@ private:
         if (index < 0 || index >= m_records->count()) return;
         m_current = m_available.value(index);
         m_sourceFs->setText(QString::number(m_current.signal.nativeFs, 'f', 0) + " Гц");
-        m_target->setValue(int(std::min(m_current.signal.nativeFs / 2.0, 250.0)));
+        const double preferred = m_state->activeProfile.name.isEmpty() ? 250.0 : m_state->activeProfile.targetFs;
+        m_target->setValue(int(std::min(m_current.signal.nativeFs / 2.0, preferred)));
         preview();
     }
 
@@ -166,5 +195,7 @@ private:
     QCheckBox *m_antiAlias, *m_skip;
     QGridLayout* m_leads;
     QVector<QCheckBox*> m_leadChecks;
-    QPushButton *m_preview, *m_apply;
+    QButtonGroup* m_tabs;
+    QLabel* m_tabInfo;
+    QPushButton *m_preview, *m_apply, *m_selectExisting, *m_computeLeads, *m_reconstruct;
 };

@@ -7,6 +7,8 @@ inline QLabel* label(const QString& text, const char* role = nullptr, QWidget* p
 {
     auto* l = new QLabel(text, parent);
     l->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    l->setWordWrap(true);
+    l->setMinimumHeight(20);
     if (role) l->setProperty("role", role);
     return l;
 }
@@ -27,6 +29,7 @@ inline QPushButton* primary(const QString& text, QWidget* parent = nullptr)
 {
     auto* b = new QPushButton(text, parent);
     b->setProperty("role", "primary");
+    b->setMinimumHeight(32);
     return b;
 }
 
@@ -34,6 +37,7 @@ inline QPushButton* chip(const QString& text, QWidget* parent = nullptr)
 {
     auto* b = new QPushButton(text, parent);
     b->setCheckable(true);
+    b->setMinimumHeight(30);
     b->setProperty("role", "chip");
     return b;
 }

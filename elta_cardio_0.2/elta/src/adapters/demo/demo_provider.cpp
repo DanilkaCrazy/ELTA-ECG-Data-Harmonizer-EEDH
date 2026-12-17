@@ -1,8 +1,10 @@
 #include "adapters/demo/demo_provider.h"
 #include <cmath>
+#include <algorithm>
 
 QVector<EcgRecord> DemoRecordRepository::records() const
 {
+    if (!m_records.isEmpty()) return m_records;
     QVector<EcgRecord> out;
     const QStringList datasets{"Chapman-Shaoxing", "MIT-BIH", "PTB-XL"};
     const QStringList leads{"I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"};
@@ -31,5 +33,15 @@ QVector<EcgRecord> DemoRecordRepository::records() const
         }
         out << r;
     }
-    return out;
+    m_records = out;
+    return m_records;
+}
+
+bool DemoRecordRepository::removeByKey(const QString& key)
+{
+    records();
+    const int before = m_records.size();
+    m_records.erase(std::remove_if(m_records.begin(), m_records.end(),
+                                   [&](const EcgRecord& r) { return r.sourceKey == key; }), m_records.end());
+    return m_records.size() < before;
 }

@@ -25,7 +25,16 @@ public:
         auto* createBtn = ui::primary("Создать проект");
         connect(importBtn, &QPushButton::clicked, this, [this] { m_navigate(2); });
         connect(createBtn, &QPushButton::clicked, this, [this] {
-            QMessageBox::information(this, "Проект", "Создание проекта будет доступно после подключения PostgreSQL.");
+            bool ok = false;
+            const QString name = QInputDialog::getText(this, "Создать проект", "Название проекта:", QLineEdit::Normal, {}, &ok);
+            if (!ok || name.trimmed().isEmpty()) return;
+            ProjectInfo p;
+            p.name = name.trimmed();
+            p.description = "Новый исследовательский проект";
+            p.records = 0;
+            m_state->projects << p;
+            m_state->recentTasks.prepend("Создан проект: " + p.name);
+            refresh();
         });
         head->addWidget(importBtn);
         head->addWidget(createBtn);
@@ -47,18 +56,20 @@ public:
         root->addWidget(ui::label("Мои проекты", "section"));
         auto* projects = new QHBoxLayout;
         projects->setSpacing(12);
-        const QStringList names{"ЭЛТА-Кардио", "Ритм-Скрининг 2026", "Реконструкция V1–V6"};
-        const QStringList notes{"Основной проект классификации ЭКГ\nЗаписей: 8 420",
-                                "Детекция фибрилляции предсердий (AF / VT)\nЗаписей: 2 840",
-                                "Оценка отсутствующих отведений из II и V1\nЗаписей: 1 220"};
-        for (int i = 0; i < names.size(); ++i) {
+        if (m_state->projects.isEmpty()) {
+            m_state->projects << ProjectInfo{"ЭЛТА-Кардио", "Основной проект классификации ЭКГ", 8420, true}
+                              << ProjectInfo{"Ритм-Скрининг 2026", "Детекция фибрилляции предсердий (AF / VT)", 2840, false}
+                              << ProjectInfo{"Реконструкция V1–V6", "Оценка отсутствующих отведений из II и V1", 1220, false};
+        }
+        for (int i = 0; i < m_state->projects.size(); ++i) {
+            const auto& project = m_state->projects[i];
             auto* c = ui::card();
             auto* titleRow = new QHBoxLayout;
-            titleRow->addWidget(ui::label(names[i], "section"));
+            titleRow->addWidget(ui::label(project.name, "section"));
             titleRow->addStretch();
-            if (i == 0) titleRow->addWidget(ui::badge("Активный", "successBadge"));
+            if (project.active) titleRow->addWidget(ui::badge("Активный", "successBadge"));
             ui::cardLayout(c)->addLayout(titleRow);
-            ui::cardLayout(c)->addWidget(ui::label(notes[i], "muted"));
+            ui::cardLayout(c)->addWidget(ui::label(project.description + "\nЗаписей: " + QString::number(project.records), "muted"));
             auto* actions = new QHBoxLayout;
             auto* open = new QPushButton("Открыть проект");
             auto* station = new QPushButton("Workstation");
@@ -89,7 +100,7 @@ public:
     void refresh()
     {
         const auto records = m_repo ? m_repo->records() : QVector<EcgRecord>{};
-        m_kpis[0]->setText("04");
+        m_kpis[0]->setText(QString::number(m_state->projects.size()));
         m_kpis[1]->setText(QString::number(records.size()));
         QSet<QString> datasets;
         for (const auto& r : records) datasets << r.datasetId;

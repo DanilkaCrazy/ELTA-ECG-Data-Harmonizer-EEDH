@@ -5,12 +5,15 @@
 #include "adapters/models/model_runners.h"
 #include "analysis/metrics/evaluation_engine.h"
 #include "app/app_state.h"
+#include "gui/common/icons.h"
+#include "gui/common/i18n.h"
 #include "gui/dashboards/dashboards.h"
 #include "gui/dashboards/home_page.h"
 #include "gui/import/import_page.h"
 #include "gui/workstation/workstation_page.h"
 #include "gui/processing/signal_processing_page.h"
 #include "gui/labels/label_editor_page.h"
+#include "gui/profiles/profile_page.h"
 #include "gui/analysis/analysis_view.h"
 #include "gui/experiments/comparison_view.h"
 
@@ -20,53 +23,99 @@ public:
     MainWindow() : m_state(QSharedPointer<AppState>::create())
     {
         setWindowTitle("ELTA Data Studio");
+        QSettings settings("ELTA", "DataStudio");
+        m_state->darkTheme = settings.value("theme", false).toBool();
+        m_state->language = settings.value("language", 0).toInt();
+        applyTheme(m_state->darkTheme);
+        I18n::instance().setLang(m_state->language == 1 ? I18n::Lang::En : I18n::Lang::Ru);
+
+        auto* central = new QWidget;
+        auto* outer = new QVBoxLayout(central);
+        outer->setContentsMargins(0, 0, 0, 0);
+        outer->setSpacing(0);
+
+        auto* bar = new QWidget;
+        bar->setObjectName("topBar");
+        auto* barLayout = new QHBoxLayout(bar);
+        barLayout->setContentsMargins(14, 8, 14, 8);
+        auto* appTitle = new QLabel("ELTA Data Studio");
+        appTitle->setObjectName("appTitle");
+        barLayout->addWidget(appTitle);
+        barLayout->addStretch();
+        m_profileBtn = new QPushButton(ico::make(ico::Kind::Profiles), "Профили");
+        connect(m_profileBtn, &QPushButton::clicked, this, [this] { selectPage(9); });
+        m_themeBtn = new QPushButton(ico::make(ico::Kind::Theme), m_state->darkTheme ? "Тёмная тема" : "Светлая тема");
+        connect(m_themeBtn, &QPushButton::clicked, this, [this] {
+            m_state->darkTheme = !m_state->darkTheme;
+            applyTheme(m_state->darkTheme);
+            m_themeBtn->setText(m_state->darkTheme ? "Тёмная тема" : "Светлая тема");
+            QSettings s("ELTA", "DataStudio");
+            s.setValue("theme", m_state->darkTheme);
+        });
+        m_lang = new QComboBox;
+        m_lang->addItems({"Русский", "English"});
+        m_lang->setCurrentIndex(m_state->language);
+        connect(m_lang, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
+            m_state->language = index;
+            I18n::instance().setLang(index == 1 ? I18n::Lang::En : I18n::Lang::Ru);
+            QSettings s("ELTA", "DataStudio");
+            s.setValue("language", index);
+        });
+        barLayout->addWidget(m_profileBtn);
+        barLayout->addWidget(m_themeBtn);
+        barLayout->addWidget(new QLabel("Язык:"));
+        barLayout->addWidget(m_lang);
+        outer->addWidget(bar);
+
         auto* body = new QWidget;
         auto* h = new QHBoxLayout(body);
         h->setContentsMargins(0, 0, 0, 0);
         m_nav = new QListWidget;
         m_nav->setObjectName("nav");
-        m_nav->setFixedWidth(210);
+        m_nav->setFixedWidth(224);
+        m_nav->setIconSize(QSize(20, 20));
         m_pages = new QStackedWidget;
 
-        auto toPage = [this](int index) { m_nav->setCurrentRow(index); };
+        auto toPage = [this](int index) { selectPage(index); };
         m_home = new HomePage(&m_repo, nullptr, m_state, toPage);
         m_pages->addWidget(m_home);
         m_pages->addWidget(new ProjectsDashboard(&m_repo));
-        m_import = new ImportPage(m_state, [this, toPage](const QString& path) {
+        m_import = new ImportPage(&m_repo, m_state, [this, toPage](const QString& path) {
             m_station->openPath(path);
             toPage(3);
         });
         m_pages->addWidget(m_import);
-        m_station = new WorkstationPage(&m_repo, m_state);
+        m_station = new WorkstationPage(&m_repo, m_state, toPage);
         m_pages->addWidget(m_station);
         m_processing = new SignalProcessingPage(&m_repo, m_state);
         m_pages->addWidget(m_processing);
         m_labels = new LabelEditorPage(m_state);
         m_pages->addWidget(m_labels);
         m_pages->addWidget(new QcDashboard(nullptr));
-
-        auto* experiments = new QWidget;
-        auto* ev = new QVBoxLayout(experiments);
-        m_comparison = new ComparisonView;
-        m_analysis = new AnalysisView;
-        auto* tabs = new QTabWidget;
-        tabs->addTab(m_comparison, "Сравнение экспериментов");
-        tabs->addTab(m_analysis, "ЭКГ-анализ записи");
-        ev->addWidget(tabs);
-        m_pages->addWidget(experiments);
+        m_pages->addWidget(createExperimentsPage());
         m_pages->addWidget(new ExportDashboard);
+        m_profiles = new ProfilePage(m_state, toPage);
+        m_pages->addWidget(m_profiles);
 
-        for (const auto& item : items()) m_nav->addItem(item);
+        const QVector<ico::Kind> icons{ico::Kind::Home, ico::Kind::Projects, ico::Kind::Library,
+                                       ico::Kind::Station, ico::Kind::Processing, ico::Kind::Labels,
+                                       ico::Kind::Qc, ico::Kind::Experiments, ico::Kind::Export,
+                                       ico::Kind::Profiles};
+        for (int i = 0; i < items().size(); ++i) {
+            auto* item = new QListWidgetItem(ico::make(icons.value(i, ico::Kind::Home)), items()[i]);
+            m_nav->addItem(item);
+        }
         connect(m_nav, &QListWidget::currentRowChanged, this, [this](int row) {
             m_pages->setCurrentIndex(row);
             refreshPage(row);
         });
-        m_nav->setCurrentRow(0);
         h->addWidget(m_nav);
         h->addWidget(m_pages, 1);
-        setCentralWidget(body);
-        resize(1440, 900);
-
+        outer->addWidget(body, 1);
+        setCentralWidget(central);
+        resize(1500, 920);
+        setMinimumSize(1180, 720);
+        selectPage(0);
         m_analysis->setAnalysis(SignalAnalyzer().analyze(m_repo.records().first()));
     }
 
@@ -79,9 +128,28 @@ public:
     static QStringList items() {
         return {"Главная", "Проекты", "Библиотека записей", "Рабочая станция ЭКГ",
                 "Сигнальная обработка", "Диагностические метки", "Контроль качества",
-                "Эксперименты", "Экспорт и интеграция"};
+                "Эксперименты", "Экспорт и интеграция", "Профили"};
     }
 private:
+    QWidget* createExperimentsPage()
+    {
+        auto* page = new QWidget;
+        auto* ev = new QVBoxLayout(page);
+        m_comparison = new ComparisonView;
+        m_analysis = new AnalysisView;
+        auto* tabs = new QTabWidget;
+        tabs->addTab(m_comparison, "Сравнение экспериментов");
+        tabs->addTab(m_analysis, "ЭКГ-анализ записи");
+        ev->addWidget(tabs);
+        return page;
+    }
+
+    void applyTheme(bool dark)
+    {
+        QFile f(dark ? ":/theme_dark.qss" : ":/theme_light.qss");
+        if (f.open(QIODevice::ReadOnly)) qApp->setStyleSheet(QString::fromUtf8(f.readAll()));
+    }
+
     void refreshPage(int row)
     {
         switch (row) {
@@ -90,6 +158,7 @@ private:
         case 3: m_station->refresh(); break;
         case 4: m_processing->refresh(); break;
         case 5: m_labels->refresh(); break;
+        case 9: m_profiles->refresh(); break;
         default: break;
         }
     }
@@ -103,6 +172,9 @@ private:
     WorkstationPage* m_station;
     SignalProcessingPage* m_processing;
     LabelEditorPage* m_labels;
+    ProfilePage* m_profiles;
     ComparisonView* m_comparison;
     AnalysisView* m_analysis;
+    QPushButton *m_themeBtn, *m_profileBtn;
+    QComboBox* m_lang;
 };

@@ -5,11 +5,15 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    if (QFile f(":/theme.qss"); f.open(QIODevice::ReadOnly)) app.setStyleSheet(f.readAll());
 
     // Developer mode: ELTA Data Studio --screenshot <path> <page-index>
     // Used to produce the reference screenshots in docs/screenshots.
     const QStringList args = app.arguments();
+    QSettings cliSettings("ELTA", "DataStudio");
+    if (const int li = args.indexOf("--lang"); li >= 0 && li + 1 < args.size())
+        cliSettings.setValue("language", args.at(li + 1) == "en" ? 1 : 0);
+    if (args.contains("--theme-dark")) cliSettings.setValue("theme", true);
+    if (args.contains("--theme-light")) cliSettings.setValue("theme", false);
     const int idx = args.indexOf("--screenshot");
     if (idx >= 0 && idx + 2 < args.size()) {
         const QString path = args.at(idx + 1);
