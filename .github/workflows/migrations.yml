@@ -1,0 +1,41 @@
+name: OMOP migrations (PostgreSQL 15)
+
+on:
+  push:
+    paths:
+      - 'elta_cardio_0.2/elta/migrations/**'
+      - 'elta_cardio_0.2/elta/vendor/ohdsi/**'
+      - '.github/workflows/migrations.yml'
+  pull_request:
+
+jobs:
+  apply-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      MIG: elta_cardio_0.2/elta/migrations
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply OMOP CDM 5.5 + ELTA extension
+        run: |
+          createdb -h localhost -U postgres elta_cdm55
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm55 -f "$MIG/001_omop_cdm55.sql"
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm55 -f "$MIG/002_elta_extension.sql"
+      - name: Apply OMOP CDM 5.4 + ELTA extension
+        run: |
+          createdb -h localhost -U postgres elta_cdm54
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm54 -f "$MIG/003_omop_cdm54_compat.sql"
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm54 -f "$MIG/002_elta_extension.sql"
+      - name: Verify schema objects
+        run: |
+          psql -h localhost -U postgres -d elta_cdm55 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='elta'"
+          psql -h localhost -U postgres -d elta_cdm55 -Atc "SELECT to_regclass('public.cdm_source')"

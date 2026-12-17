@@ -5,6 +5,9 @@
 struct Hdf5Descriptor {
     QString recordKey;
     QString storageUri;
+    QString dataPath;
+    QString startTime;
+    bool allowNonFinite = false;
     int channelCount = 0;
     qint64 sampleCount = 0;
     std::optional<double> nativeFs;

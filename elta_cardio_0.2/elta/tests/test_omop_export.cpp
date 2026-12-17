@@ -5,38 +5,41 @@ class OmopExportTest : public QObject
 {
     Q_OBJECT
 private slots:
-    void test_measurement_links_to_procedure()
+    void test_domain_split_and_bound_values()
     {
-        EcgIrRecord record;
-        record.ref.sourceRecordKey = "00001";
-        EcgSignal signal;
-        signal.omopProcedureOccurrenceId = 5001;
-        signal.nativeFs = 500.0;
-        record.signalList.push_back(signal);
-        EcgAnnotation qt;
-        qt.level = AnnotationLevel::Record;
-        qt.sourceCode = "QT";
-        qt.targetStandardConceptId = 12345;
-        record.annotations.push_back(qt);
-        const QStringList sql = buildOmopExport(record, "5.5");
-        QString joined = sql.join("\n");
-        QVERIFY(joined.contains("INSERT INTO omop.measurement"));
-        QVERIFY(joined.contains("measurement_event_id"));
+        OmopClinicalFact qt;
+        qt.personId = 42;
+        qt.conceptId = 3001234;
+        qt.domain = "MEASUREMENT";
+        qt.date = QDate(2026, 12, 17);
+        qt.value = 420.0;
+        qt.unitConceptId = 8582;
+        qt.eventId = 5001;
+        qt.eventFieldConceptId = 44818702;
+        OmopClinicalFact af;
+        af.personId = 42;
+        af.conceptId = 313217;
+        af.domain = "CONDITION";
+        af.date = QDate(2026, 12, 17);
+        const auto batch = buildOmopExport({qt, af}, "5.5");
+        const QString joined = batch.statements.join("\n");
+        QVERIFY(joined.contains("INSERT INTO measurement"));
+        QVERIFY(joined.contains("INSERT INTO condition_occurrence"));
         QVERIFY(joined.contains("meas_event_field_concept_id"));
-        QVERIFY(joined.contains("5001"));
-        QVERIFY(!joined.contains("INSERT INTO omop.procedure_occurrence"));
+        QVERIFY(joined.contains("measurement_type_concept_id"));
+        QVERIFY(joined.contains("$1"));
+        QVERIFY(!joined.contains("CURRENT_DATE"));
+        QVERIFY(!joined.contains("VALUES (/*"));
+        QVERIFY(batch.parameters.contains(QVariant(42)));
+        QVERIFY(batch.parameters.contains(QVariant(420.0)));
+        QVERIFY(batch.parameters.contains(QVariant(QString("2026-12-17"))));
     }
 
-    void test_profile_54_and_no_fabricated_procedure()
+    void test_profile_54_marker()
     {
-        EcgIrRecord record;
-        record.ref.sourceRecordKey = "100";
-        EcgSignal signal;
-        record.signalList.push_back(signal);
-        const QStringList sql = buildOmopExport(record, "5.4");
-        QString joined = sql.join("\n");
-        QVERIFY(joined.contains("profile 5.4"));
-        QVERIFY(!joined.contains("INSERT INTO omop.procedure_occurrence"));
+        const auto batch = buildOmopExport({}, "5.4");
+        QVERIFY(batch.statements.first().contains("profile 5.4"));
+        QVERIFY(batch.statements.size() == 1);
     }
 };
 

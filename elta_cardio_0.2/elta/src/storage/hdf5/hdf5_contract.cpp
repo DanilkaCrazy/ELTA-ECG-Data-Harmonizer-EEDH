@@ -6,6 +6,9 @@ QJsonObject Hdf5Descriptor::toJson() const
     QJsonObject root;
     root["record_key"] = recordKey;
     root["storage_uri"] = storageUri;
+    root["data_path"] = dataPath;
+    root["start_time"] = startTime.isEmpty() ? QJsonValue::Null : QJsonValue(startTime);
+    root["allow_non_finite"] = allowNonFinite;
     root["channel_count"] = channelCount;
     root["sample_count"] = sampleCount;
     QJsonObject time;

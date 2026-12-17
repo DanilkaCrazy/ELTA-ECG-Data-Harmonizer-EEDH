@@ -32,4 +32,18 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Spec §14 success criteria verified by contract tests
 - [x] Full suite green: 21 suites, 0 failures
 - [x] DDL applied statically (real `psql` run blocked: PostgreSQL not installed)
-- [ ] Human approval before `format-adapters`
+- [x] Human review: архитектура принята, но полный переход к format-adapters условный
+
+## Checkpoint: Contract Hardening (2026-12-17)
+
+Issue draft: `docs/reviews/2026-12-17-contract-hardening-issue.md`
+- [x] HDF5 writer принимает и записывает реальные массивы сигнала
+- [x] Добавлен HDF5 reader и round-trip тест
+- [x] Исправлено поле start_time и временная семантика
+- [x] Официальные DDL OHDSI используются как основа OMOP 5.5/5.4
+- [x] Минимальная схема переименована в OMOP_MINIMAL_TEST_PROFILE (fixture)
+- [x] OMOP exporter разделён по доменам
+- [x] Удалены CURRENT_DATE, 0, фиктивные person_id и некорректные плейсхолдеры
+- [ ] Добавлены реальные fixtures WFDB, CSV и PTB-XL — пока контрактные фикстуры
+- [x] Проверяется повторный импорт и уникальность fingerprint
+- [ ] CI-прогон с PostgreSQL и реальной проверкой миграций — workflow добавлен, локально psql недоступен

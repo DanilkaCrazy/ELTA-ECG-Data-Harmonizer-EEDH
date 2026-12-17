@@ -4,6 +4,28 @@
 
 CREATE SCHEMA IF NOT EXISTS elta;
 
+CREATE TABLE IF NOT EXISTS elta.cdm_profile (
+    profile_name TEXT PRIMARY KEY CHECK (profile_name IN ('5.5', '5.4')),
+    is_canonical BOOLEAN NOT NULL DEFAULT FALSE,
+    notes TEXT
+);
+
+INSERT INTO elta.cdm_profile (profile_name, is_canonical, notes)
+VALUES ('5.5', TRUE, 'Официальные DDL OHDSI OMOP CDM 5.5'),
+       ('5.4', FALSE, 'Официальные DDL OHDSI OMOP CDM 5.4')
+ON CONFLICT (profile_name) DO UPDATE SET is_canonical = EXCLUDED.is_canonical;
+
+CREATE TABLE IF NOT EXISTS elta.terminology_snapshot (
+    snapshot_id UUID PRIMARY KEY,
+    vocabulary TEXT NOT NULL,
+    edition TEXT,
+    release_date DATE,
+    rf2_path TEXT,
+    license_info TEXT,
+    sha256 BYTEA,
+    registered_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS elta.ecg_dataset (
     dataset_id UUID PRIMARY KEY,
     source_name TEXT NOT NULL,
@@ -49,16 +71,16 @@ CREATE TABLE IF NOT EXISTS elta.ecg_signal (
     origin TEXT NOT NULL CHECK (origin IN ('SOURCE','DERIVED','RECONSTRUCTED')),
     axis_order TEXT NOT NULL DEFAULT 'channel,sample',
     import_fingerprint BYTEA NOT NULL,
-    omop_procedure_occurrence_id BIGINT NULL
+    omop_procedure_occurrence_id BIGINT NULL,
+    UNIQUE (source_record_id, import_fingerprint)
 );
 
 CREATE INDEX IF NOT EXISTS ecg_signal_record_idx ON elta.ecg_signal(source_record_id);
-CREATE INDEX IF NOT EXISTS ecg_signal_fingerprint_idx ON elta.ecg_signal(import_fingerprint);
 
 CREATE TABLE IF NOT EXISTS elta.ecg_channel (
     channel_id UUID PRIMARY KEY,
     signal_id UUID NOT NULL REFERENCES elta.ecg_signal(signal_id),
-    channel_index INTEGER NOT NULL,
+    channel_index INTEGER NOT NULL CHECK (channel_index >= 0),
     source_name TEXT,
     canonical_lead TEXT,
     unit TEXT,
@@ -142,6 +164,7 @@ CREATE TABLE IF NOT EXISTS elta.ecg_concept_map (
     mapping_status TEXT NOT NULL CHECK (mapping_status IN ('MAPPED','REVIEW','UNMAPPED','CONFLICT')),
     mapping_method TEXT NOT NULL CHECK (mapping_method IN ('MANUAL','RULE','LLM_ASSISTED')),
     mapping_version TEXT NOT NULL,
+    snapshot_id UUID REFERENCES elta.terminology_snapshot(snapshot_id),
     approved_by TEXT,
     valid_from TIMESTAMPTZ,
     valid_to TIMESTAMPTZ,
@@ -180,16 +203,6 @@ CREATE TABLE IF NOT EXISTS elta.ecg_split_membership (
     subject_key TEXT,
     fold_number INTEGER,
     partition_name TEXT NOT NULL CHECK (partition_name IN ('TRAIN','VALIDATION','TEST','USER')),
-    PRIMARY KEY (split_id, source_record_id)
-);
-
-CREATE TABLE IF NOT EXISTS elta.terminology_snapshot (
-    snapshot_id UUID PRIMARY KEY,
-    vocabulary TEXT NOT NULL,
-    edition TEXT,
-    release_date DATE,
-    rf2_path TEXT,
-    license_info TEXT,
-    sha256 BYTEA,
-    registered_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    PRIMARY KEY (split_id, source_record_id),
+    UNIQUE (split_id, subject_key)
 );

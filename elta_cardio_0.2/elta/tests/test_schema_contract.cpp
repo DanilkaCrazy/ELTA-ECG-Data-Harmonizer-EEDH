@@ -7,14 +7,25 @@ class SchemaContractTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void test_official_ddl_used()
+    {
+        const QString root = QString(ELTA_TEST_SOURCE_DIR);
+        QFile f(root + "/migrations/001_omop_cdm55.sql");
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString sql = QString::fromUtf8(f.readAll());
+        QVERIFY(sql.contains("\\ir ../vendor/ohdsi/5.5/postgresql/OMOPCDM_postgresql_5.5_ddl.sql"));
+        QVERIFY(QFile::exists(root + "/vendor/ohdsi/5.5/postgresql/OMOPCDM_postgresql_5.5_ddl.sql"));
+        QVERIFY(QFile::exists(root + "/vendor/ohdsi/5.4/postgresql/OMOPCDM_postgresql_5.4_ddl.sql"));
+        QVERIFY(QFile::exists(root + "/tests/fixtures/omop_minimal_test_profile.sql"));
+    }
+
     void test_core_ddl_contract()
     {
         const QString path = QString(ELTA_TEST_SOURCE_DIR) + "/migrations/002_elta_extension.sql";
-        QVERIFY2(QFile::exists(path), qPrintable(path));
         QFile f(path);
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QString sql = QString::fromUtf8(f.readAll());
-        QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.ecg_dataset"));
+        QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.cdm_profile"));
         QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.ecg_source_record"));
         QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.ecg_signal"));
         QVERIFY(sql.contains("CREATE TABLE IF NOT EXISTS elta.ecg_channel"));
@@ -23,6 +34,8 @@ private slots:
         QVERIFY(sql.contains("native_fs_hz DOUBLE PRECISION"));
         QVERIFY(sql.contains("sample_representation TEXT NOT NULL"));
         QVERIFY(sql.contains("UNIQUE NULLS NOT DISTINCT"));
+        QVERIFY(sql.contains("UNIQUE (source_record_id, import_fingerprint)"));
+        QVERIFY(sql.contains("CHECK (channel_index >= 0)"));
         QVERIFY(sql.contains("REFERENCES elta.ecg_dataset"));
     }
 
@@ -38,6 +51,8 @@ private slots:
         QVERIFY(sql.contains("elta.ecg_split_membership"));
         QVERIFY(sql.contains("target_standard_concept_id BIGINT"));
         QVERIFY(sql.contains("elta_code TEXT"));
+        QVERIFY(sql.contains("snapshot_id UUID REFERENCES elta.terminology_snapshot"));
+        QVERIFY(sql.contains("UNIQUE (split_id, subject_key)"));
         QVERIFY(sql.contains("'TRAIN','VALIDATION','TEST','USER'"));
         QVERIFY(sql.contains("'RECORD','RHYTHM','BEAT','WAVEFORM','EVENT','QUALITY'"));
     }
@@ -47,9 +62,9 @@ private slots:
         const QString root = QString(ELTA_TEST_SOURCE_DIR) + "/migrations";
         QVERIFY(QFile::exists(root + "/001_omop_cdm55.sql"));
         QVERIFY(QFile::exists(root + "/003_omop_cdm54_compat.sql"));
-        QFile f(root + "/001_omop_cdm55.sql");
+        QFile f(root + "/003_omop_cdm54_compat.sql");
         QVERIFY(f.open(QIODevice::ReadOnly));
-        QVERIFY(QString::fromUtf8(f.readAll()).contains("'5.5'"));
+        QVERIFY(QString::fromUtf8(f.readAll()).contains("\\ir ../vendor/ohdsi/5.4/postgresql/"));
     }
 };
 
