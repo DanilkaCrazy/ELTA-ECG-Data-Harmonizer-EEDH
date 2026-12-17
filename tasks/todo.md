@@ -46,5 +46,5 @@ Issue draft: `docs/reviews/2026-12-17-contract-hardening-issue.md`
 - [x] Удалены CURRENT_DATE, 0, фиктивные person_id и некорректные плейсхолдеры
 - [ ] Добавлены реальные fixtures WFDB, CSV и PTB-XL — пока контрактные фикстуры
 - [x] Проверяется повторный импорт и уникальность fingerprint
-- [ ] CI-прогон с PostgreSQL и реальной проверкой миграций — workflow исправлен (generate → 5.5/5.4 → 002); локально psql недоступен, результат удалённого CI проверяется после push
+- [x] CI-прогон с PostgreSQL 15 — SUCCESS на коммите 7729663 (generate → 001/003 → 002); локально psql недоступен
 - [x] HDF5 writer читает исходный файл блоками (BLOCK_SAMPLES), не загружая весь сигнал в память
