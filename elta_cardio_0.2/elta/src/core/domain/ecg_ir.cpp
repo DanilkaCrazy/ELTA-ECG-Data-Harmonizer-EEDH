@@ -1,0 +1,64 @@
+#include "core/domain/ecg_ir.h"
+
+QString toDbString(SourceRepresentation value)
+{
+    switch (value) {
+    case SourceRepresentation::NativeDigital: return "NATIVE_DIGITAL";
+    case SourceRepresentation::DigitizedFromImage: return "DIGITIZED_FROM_IMAGE";
+    case SourceRepresentation::Synthetic: return "SYNTHETIC";
+    }
+    return {};
+}
+
+QString toDbString(SampleRepresentation value)
+{
+    switch (value) {
+    case SampleRepresentation::RawDigitalInt16: return "RAW_DIGITAL_INT16";
+    case SampleRepresentation::PhysicalFloat32: return "PHYSICAL_FLOAT32";
+    }
+    return {};
+}
+
+QString toDbString(SignalOrigin value)
+{
+    switch (value) {
+    case SignalOrigin::Source: return "SOURCE";
+    case SignalOrigin::Derived: return "DERIVED";
+    case SignalOrigin::Reconstructed: return "RECONSTRUCTED";
+    }
+    return {};
+}
+
+QString toDbString(ChannelProvenance value)
+{
+    switch (value) {
+    case ChannelProvenance::Measured: return "MEASURED";
+    case ChannelProvenance::Derived: return "DERIVED";
+    case ChannelProvenance::Reconstructed: return "RECONSTRUCTED";
+    }
+    return {};
+}
+
+QString toDbString(AnnotationLevel value)
+{
+    switch (value) {
+    case AnnotationLevel::Record: return "RECORD";
+    case AnnotationLevel::Rhythm: return "RHYTHM";
+    case AnnotationLevel::Beat: return "BEAT";
+    case AnnotationLevel::Waveform: return "WAVEFORM";
+    case AnnotationLevel::Event: return "EVENT";
+    case AnnotationLevel::Quality: return "QUALITY";
+    }
+    return {};
+}
+
+QString toDbString(MappingStatus value)
+{
+    switch (value) {
+    case MappingStatus::Mapped: return "MAPPED";
+    case MappingStatus::Review: return "REVIEW";
+    case MappingStatus::Unmapped: return "UNMAPPED";
+    case MappingStatus::Conflict: return "CONFLICT";
+    }
+    return {};
+}

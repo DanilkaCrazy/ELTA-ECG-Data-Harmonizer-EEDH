@@ -15,11 +15,11 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [ ] Human review before C++ types
 
 ## Phase 2 — C++ contract
-- [ ] Task 3: ECG-IR domain types
-- [ ] Task 4: Adapter and error contract
+- [x] Task 3: ECG-IR domain types
+- [x] Task 4: Adapter and error contract
 
 ### Checkpoint: C++ contract
-- [ ] Types compile, tests pass, no adapter implementations yet
+- [x] Types compile, tests pass, no dataset adapter implementations yet
 
 ## Phase 3 — HDF5
 - [ ] Task 5: HDF5 schema writer/reader

@@ -17,3 +17,5 @@ QObject* createIntegrationTest();
 QObject* createResamplerTest();
 QObject* createShellTest();
 QObject* createSchemaContractTest();
+QObject* createEcgIrTest();
+QObject* createAdapterContractTest();
