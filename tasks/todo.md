@@ -1,0 +1,33 @@
+# Tasks: `ecg-ir-omop-contract`
+
+Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-contract.md`
+
+## Phase 0 — Contract
+- [x] Task 0: Update spec with 9 resolved decisions (commit pending in current turn)
+
+## Phase 1 — SQL foundation
+- [ ] Task 1: DDL core signal entities (PG15+, 5.5 profile)
+- [ ] Task 2: DDL semantics, splits and 5.4 compatibility profile
+
+### Checkpoint: SQL foundation
+- [ ] Migrations apply on clean PG15+ and existing schema
+- [ ] Human review before C++ types
+
+## Phase 2 — C++ contract
+- [ ] Task 3: ECG-IR domain types
+- [ ] Task 4: Adapter and error contract
+
+### Checkpoint: C++ contract
+- [ ] Types compile, tests pass, no adapter implementations yet
+
+## Phase 3 — HDF5
+- [ ] Task 5: HDF5 schema writer/reader
+
+## Phase 4 — Tests and export
+- [ ] Task 6: Fixture-based contract tests (PTB-XL, Chapman, MIT-BIH, idempotency, unknown fs)
+- [ ] Task 7: OMOP export adapters 5.5 and 5.4
+
+### Checkpoint: Complete
+- [ ] Spec §14 success criteria verified
+- [ ] Full suite green on both profiles
+- [ ] Human approval before `format-adapters`
