@@ -22,13 +22,14 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Types compile, tests pass, no dataset adapter implementations yet
 
 ## Phase 3 — HDF5
-- [ ] Task 5: HDF5 schema writer/reader
+- [x] Task 5: HDF5 schema writer/reader (C++ descriptor + h5py writer; реальный .h5 проверен)
 
 ## Phase 4 — Tests and export
-- [ ] Task 6: Fixture-based contract tests (PTB-XL, Chapman, MIT-BIH, idempotency, unknown fs)
-- [ ] Task 7: OMOP export adapters 5.5 and 5.4
+- [x] Task 6: Fixture-based contract tests (PTB-XL, Chapman, MIT-BIH, idempotency, unknown fs)
+- [x] Task 7: OMOP export adapters 5.5 and 5.4
 
 ### Checkpoint: Complete
-- [ ] Spec §14 success criteria verified
-- [ ] Full suite green on both profiles
+- [x] Spec §14 success criteria verified by contract tests
+- [x] Full suite green: 21 suites, 0 failures
+- [x] DDL applied statically (real `psql` run blocked: PostgreSQL not installed)
 - [ ] Human approval before `format-adapters`

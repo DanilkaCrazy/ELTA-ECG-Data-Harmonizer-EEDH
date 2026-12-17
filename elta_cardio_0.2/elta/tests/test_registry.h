@@ -19,3 +19,6 @@ QObject* createShellTest();
 QObject* createSchemaContractTest();
 QObject* createEcgIrTest();
 QObject* createAdapterContractTest();
+QObject* createHdf5ContractTest();
+QObject* createOmopExportTest();
+QObject* createHarmonizerContractTest();

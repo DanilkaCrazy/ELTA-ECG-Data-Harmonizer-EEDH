@@ -1,0 +1,23 @@
+#pragma once
+#include "core/domain/ecg_ir.h"
+#include <QJsonObject>
+
+struct Hdf5Descriptor {
+    QString recordKey;
+    QString storageUri;
+    int channelCount = 0;
+    qint64 sampleCount = 0;
+    std::optional<double> nativeFs;
+    SampleRepresentation sampleRepresentation = SampleRepresentation::PhysicalFloat32;
+    QString axisOrder = "channel,sample";
+    QStringList leadNames;
+    QStringList units;
+    QVector<double> gains;
+    QVector<double> adcZero;
+    QVector<bool> availability;
+    QString sourceDataset;
+    QString adapterVersion;
+    QString representation;
+    QString processingHistory = "[]";
+    QJsonObject toJson() const;
+};

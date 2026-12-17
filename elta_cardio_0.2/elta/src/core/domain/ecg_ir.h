@@ -10,6 +10,9 @@ enum class ChannelProvenance { Measured, Derived, Reconstructed };
 enum class AnnotationLevel { Record, Rhythm, Beat, Waveform, Event, Quality };
 enum class MappingStatus { Mapped, Review, Unmapped, Conflict };
 
+QByteArray makeImportFingerprint(const QUuid& datasetId, const QString& sourceRecordKey,
+                                 const QString& adapterVersion, const QByteArray& sourceSha256);
+
 QString toDbString(SourceRepresentation value);
 QString toDbString(SampleRepresentation value);
 QString toDbString(SignalOrigin value);

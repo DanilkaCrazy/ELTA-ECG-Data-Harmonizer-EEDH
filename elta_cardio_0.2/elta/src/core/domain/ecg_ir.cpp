@@ -1,5 +1,19 @@
 #include "core/domain/ecg_ir.h"
 
+QByteArray makeImportFingerprint(const QUuid& datasetId, const QString& sourceRecordKey,
+                                 const QString& adapterVersion, const QByteArray& sourceSha256)
+{
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(datasetId.toString(QUuid::WithoutBraces).toUtf8());
+    hash.addData("|");
+    hash.addData(sourceRecordKey.toUtf8());
+    hash.addData("|");
+    hash.addData(adapterVersion.toUtf8());
+    hash.addData("|");
+    hash.addData(sourceSha256);
+    return hash.result();
+}
+
 QString toDbString(SourceRepresentation value)
 {
     switch (value) {

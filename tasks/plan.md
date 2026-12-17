@@ -114,3 +114,11 @@ Phase 2 plan for the first module of the harmonizer. No dataset adapters, GUI, o
 ## Open Questions
 
 None blocking after user's 2026-12-17 decisions. Non-blocking check: confirm concrete OHDSI tools used for validation beyond DataQualityDashboard 2.9.0.
+
+## Execution rulings (2026-12-17)
+
+- **Ruling:** PostgreSQL не установлен в окружении → DDL проверяется статическими контрактными тестами (наличие таблиц/колонок/ограничений), реальный `psql`-прогон отложен. Стоимость при ошибке: синтаксическую ошибку DDL тест не поймает.
+- **Ruling:** HDF5 C++ SDK отсутствует → HDF5-контракт реализован как C++-дескриптор + Python/`h5py`-писатель; реальный `.h5` проверен (группы, форма `[2,100]`, атрибуты). Стоимость при ошибке: для записи сигнала приложению нужен Python с `h5py`.
+- **Ruling:** поле `signals` в `EcgIrRecord` переименовано в `signalList`: Qt-макрос `signals` раскрывается в `public` и ломает объявление. Стоимость при ошибке — несовместимость имени с ранним черновиком.
+- **Ruling:** helpers `toString` переименованы в `toDbString`: конфликтовали с `QTest::toString` через ADL. Стоимость при ошибке — только имя публичной функции.
+- **Ruling:** фикстуры Task 6 — контрактные (проверяют типы/правила), а не реальные парсеры датасетов; реальные адаптеры — следующий модуль `format-adapters`. Стоимость при ошибке: синтаксис WFDB/CSV ещё не проверен на реальных файлах.
