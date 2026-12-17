@@ -34,6 +34,15 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] DDL applied statically (real `psql` run blocked: PostgreSQL not installed)
 - [x] Human review: архитектура принята, но полный переход к format-adapters условный
 
+## Checkpoint: MIT-BIH WFDB ingestion vertical slice (2026-12-17)
+- [x] Реальный фрагмент MIT-BIH record 100 из `build/msvc-x64/data/mitbih/...` (10 с, 3600 отсчётов)
+- [x] WFDBAdapter через официальную библиотеку `wfdb` 5.0.0 (inspect / readSignalBlock / readAnnotations)
+- [x] Явное преобразование осей [samples, channels] → [channels, samples]
+- [x] ECG-IR: каналы MLII/V5, fs 360, gain 200, BEAT-аннотации, fingerprint
+- [x] HDF5 round-trip реальных значений MIT-BIH
+- [x] Регрессия: 22 набора тестов, 0 failures
+- [ ] PostgreSQL-сохранение метаданных MIT-BIH — следующий шаг
+
 ## Checkpoint: Contract Hardening (2026-12-17)
 
 Issue draft: `docs/reviews/2026-12-17-contract-hardening-issue.md`

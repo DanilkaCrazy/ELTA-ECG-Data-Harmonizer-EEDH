@@ -25,6 +25,7 @@ file(GLOB_RECURSE ELTA_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DI
 
 add_library(elta_core STATIC ${ELTA_CORE_SOURCES})
 target_include_directories(elta_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_definitions(elta_core PUBLIC ELTA_WFDB_ADAPTER_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/wfdb_adapter.py")
 target_link_libraries(elta_core PUBLIC Qt6::Widgets Qt6::Concurrent)
 
 qt_add_executable(elta WIN32 "${CMAKE_CURRENT_SOURCE_DIR}/src/app/main.cpp")
@@ -35,6 +36,10 @@ if(ELTA_TEST_SOURCES)
   qt_add_executable(elta_tests ${ELTA_TEST_SOURCES})
   target_include_directories(elta_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
   target_compile_definitions(elta_tests PRIVATE ELTA_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  set(MITBIH_RECORD "${CMAKE_BINARY_DIR}/data/mitbih/physionet.org/files/mitdb/1.0.0/100")
+  if(EXISTS "${MITBIH_RECORD}.hea")
+    target_compile_definitions(elta_tests PRIVATE ELTA_MITBIH_RECORD="${MITBIH_RECORD}")
+  endif()
   target_link_libraries(elta_tests PRIVATE elta_core Qt6::Test)
   qt_add_resources(elta_tests res_test PREFIX / FILES theme.qss theme_light.qss theme_dark.qss)
   enable_testing()

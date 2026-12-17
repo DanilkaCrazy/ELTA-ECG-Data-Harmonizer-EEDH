@@ -32,8 +32,20 @@ def main() -> int:
             (target / name).write_text(text.replace(TEMPLATE, schema), encoding="utf-8")
         # OHDSI 5.4 primary_keys не создаёт UNIQUE на vocabulary, хотя constraints ссылается на него.
         if version == "5.4":
+            # Локальное дополнение ELTA поверх официального DDL 5.4:
+            # в официальных PK 5.4 нет UNIQUE(vocabulary_id), но constraints ссылается на него.
+            # DO-блок делает повторное применение миграции идемпотентным.
             (target / "elta_vocabulary_unique.sql").write_text(
-                f"ALTER TABLE {schema}.vocabulary ADD CONSTRAINT unq_vocabulary UNIQUE (vocabulary_id);\n",
+                "DO $$\n"
+                "BEGIN\n"
+                "    IF NOT EXISTS (\n"
+                "        SELECT 1 FROM pg_constraint\n"
+                "        WHERE conname = 'unq_vocabulary'\n"
+                "          AND conrelid = 'public.vocabulary'::regclass\n"
+                "    ) THEN\n"
+                f"        ALTER TABLE {schema}.vocabulary ADD CONSTRAINT unq_vocabulary UNIQUE (vocabulary_id);\n"
+                "    END IF;\n"
+                "END $$;\n",
                 encoding="utf-8",
             )
     return 0

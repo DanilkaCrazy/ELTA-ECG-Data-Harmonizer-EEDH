@@ -1,0 +1,77 @@
+"""ELTA WFDB adapter backed by the official `wfdb` Python library.
+
+Commands:
+  inspect <record> <out.json>
+  read_signal_block <record> <start> <count> <out.bin>   (physical float32, [channels, samples])
+  read_annotations <record> <start> <end> <out.json>
+
+The source record is never modified. Axis conversion [samples, channels] -> [channels, samples]
+is explicit here and covered by the C++ integration test.
+"""
+import json
+import sys
+
+import numpy as np
+import wfdb
+
+BEATS = set(list("NLA VRaJSFejaEfQ?") + ["+"])
+
+
+def inspect(record: str, out: str) -> int:
+    h = wfdb.rdheader(record)
+    data = {
+        "record_name": h.record_name,
+        "fs": float(h.fs),
+        "n_sig": int(h.n_sig),
+        "sig_len": int(h.sig_len),
+        "sig_name": list(h.sig_name),
+        "units": list(h.units),
+        "adc_gain": [float(x) for x in h.adc_gain],
+        "adc_zero": [float(x) for x in h.adc_zero],
+        "baseline": [float(x) for x in h.baseline],
+        "fmt": list(h.fmt),
+        "file_name": list(h.file_name),
+        "comments": list(h.comments),
+    }
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    return 0
+
+
+def read_signal_block(record: str, start: int, count: int, out: str) -> int:
+    r = wfdb.rdrecord(record, sampfrom=start, sampto=start + count, physical=True)
+    array = np.asarray(r.p_signal, dtype="<f4")  # [samples, channels]
+    transposed = np.ascontiguousarray(array.T)   # [channels, samples] — явное преобразование
+    transposed.tofile(out)
+    return 0
+
+
+def read_annotations(record: str, start: int, end: int, out: str) -> int:
+    a = wfdb.rdann(record, "atr", sampfrom=start, sampto=end)
+    items = []
+    for sample, symbol, note in zip(a.sample, a.symbol, getattr(a, "aux_note", [""] * len(a.symbol))):
+        note = str(note).replace("\x00", "")
+        level = "BEAT" if symbol in BEATS else ("RHYTHM" if note.startswith("(") else "EVENT")
+        items.append({"sample": int(sample), "symbol": str(symbol), "aux_note": note, "level": level})
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False)
+    return 0
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("command required", file=sys.stderr)
+        return 2
+    command = sys.argv[1]
+    if command == "inspect":
+        return inspect(sys.argv[2], sys.argv[3])
+    if command == "read_signal_block":
+        return read_signal_block(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    if command == "read_annotations":
+        return read_annotations(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    print("unknown command", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
