@@ -5,10 +5,20 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QFile>
+#include <QCryptographicHash>
 
 EltaPersistence::EltaPersistence(QString scriptPath) : m_script(std::move(scriptPath)) {}
 
 namespace {
+QUuid deterministicUuid(const QString& name)
+{
+    const QByteArray hash = QCryptographicHash::hash(name.toUtf8(), QCryptographicHash::Sha1);
+    QByteArray bytes = hash.left(16);
+    bytes[6] = char((bytes[6] & 0x0f) | 0x50); // version 5
+    bytes[8] = char((bytes[8] & 0x3f) | 0x80); // RFC 4122 variant
+    return QUuid::fromRfc4122(bytes);
+}
+
 bool runPersistence(const QString& script, const QStringList& args, QString* error, QByteArray* stdoutData = nullptr)
 {
     QProcess process;
@@ -34,8 +44,10 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
     if (record.signalList.empty()) { if (error) *error = "record has no signal"; return false; }
     const auto& signal = record.signalList.front();
     QJsonObject o;
-    o["dataset_id"] = record.ref.datasetId.toString(QUuid::WithoutBraces);
-    o["source_record_id"] = signal.sourceRecordId.toString(QUuid::WithoutBraces);
+    const QString datasetKey = options.datasetName + "|" + options.datasetVersion;
+    o["dataset_id"] = deterministicUuid(datasetKey).toString(QUuid::WithoutBraces);
+    o["source_record_id"] = deterministicUuid(datasetKey + "|" + record.ref.sourceRecordKey + "|" + record.ref.adapterVersion)
+                                .toString(QUuid::WithoutBraces);
     o["signal_id"] = signal.signalId.toString(QUuid::WithoutBraces);
     o["dataset_name"] = options.datasetName;
     o["dataset_version"] = options.datasetVersion;
@@ -54,6 +66,9 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
     o["origin"] = toDbString(signal.origin);
     o["axis_order"] = signal.axisOrder;
     o["import_fingerprint"] = QString::fromUtf8(signal.importFingerprint.toHex());
+    o["omop_procedure_occurrence_id"] = signal.omopProcedureOccurrenceId.has_value()
+                                            ? QJsonValue(qint64(*signal.omopProcedureOccurrenceId))
+                                            : QJsonValue::Null;
 
     QJsonArray channels;
     for (const auto& ch : record.channels) {
@@ -77,11 +92,17 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
         x["source_code"] = a.sourceCode;
         x["source_system"] = a.sourceSystem;
         x["sample_index"] = a.sampleIndex.has_value() ? QJsonValue(qint64(*a.sampleIndex)) : QJsonValue::Null;
+        x["start_sample"] = a.startSample.has_value() ? QJsonValue(qint64(*a.startSample)) : QJsonValue::Null;
         x["method"] = a.method;
+        x["source_file"] = a.sourceFile;
+        x["ordinal"] = a.ordinal;
+        x["aux_note"] = a.auxNote;
         annotations << x;
     }
     o["annotations"] = annotations;
-    o["provenance"] = QJsonObject{{"adapter", "WFDBAdapter"}, {"version", record.ref.adapterVersion}};
+    o["provenance"] = QJsonObject{{"adapter", "WFDBAdapter"},
+                                  {"version", record.ref.adapterVersion},
+                                  {"source_manifest", record.sourceManifest}};
 
     QTemporaryDir dir;
     if (!dir.isValid()) { if (error) *error = "temporary dir unavailable"; return false; }
@@ -104,5 +125,6 @@ bool EltaPersistence::verify(const QString& datasetName, const QString& sourceRe
     out->channels = o.value("channels").toInt();
     out->annotations = o.value("annotations").toInt();
     out->provenanceCount = o.value("provenance").toInt();
+    out->storageUri = o.value("storage_uri").toString();
     return true;
 }

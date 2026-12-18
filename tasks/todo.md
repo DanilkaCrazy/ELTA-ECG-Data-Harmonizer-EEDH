@@ -45,6 +45,15 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Транзакционность через psycopg `with connect()`; идемпотентность по import_fingerprint + детерминированные ID аннотаций/provenance
 - [x] Интеграционный тест против реальной PostgreSQL 15 (локальный кластер, env PG*)
 
+## Checkpoint: Level C hardening (2026-12-18)
+- [x] SHA-256 реальных исходных файлов .hea/.dat/.atr + manifest_sha256 вместо псевдохеша
+- [x] import_fingerprint = SHA256(dataset || record || adapter || manifest), конфликт storage_uri при том же fingerprint
+- [x] Классификация '+' и '(AFIB' как RHYTHM; BEAT-символы отдельно
+- [x] sample_index абсолютный + start_sample; UUIDv5 аннотации по полному естественному ключу
+- [x] verify аннотаций/fingerprint; проверка существования HDF5 по storage_uri
+- [x] FK на omop_procedure_occurrence_id и тест rollback; два фрагмента и изменённый источник
+- [x] Документация local postgres: scram-sha-256 вместо trust
+
 ## Checkpoint: Contract Hardening (2026-12-17)
 
 Issue draft: `docs/reviews/2026-12-17-contract-hardening-issue.md`

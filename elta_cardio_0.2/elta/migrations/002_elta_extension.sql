@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS elta.ecg_signal (
     origin TEXT NOT NULL CHECK (origin IN ('SOURCE','DERIVED','RECONSTRUCTED')),
     axis_order TEXT NOT NULL DEFAULT 'channel,sample',
     import_fingerprint BYTEA NOT NULL,
-    omop_procedure_occurrence_id BIGINT NULL,
+    omop_procedure_occurrence_id BIGINT NULL REFERENCES procedure_occurrence(procedure_occurrence_id),
     UNIQUE (source_record_id, import_fingerprint)
 );
 
@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS elta.ecg_annotation (
     source_code TEXT NOT NULL,
     source_system TEXT NOT NULL,
     sample_index BIGINT,
+    start_sample BIGINT,
     time_s DOUBLE PRECISION,
     duration_s DOUBLE PRECISION,
     lead TEXT,

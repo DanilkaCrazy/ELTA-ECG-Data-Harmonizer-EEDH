@@ -13,6 +13,7 @@ struct PersistenceCounts {
     int channels = 0;
     int annotations = 0;
     int provenanceCount = 0;
+    QString storageUri;
 };
 
 class EltaPersistence

@@ -8,13 +8,16 @@ Commands:
 The source record is never modified. Axis conversion [samples, channels] -> [channels, samples]
 is explicit here and covered by the C++ integration test.
 """
+import hashlib
 import json
+import os
 import sys
 
 import numpy as np
 import wfdb
 
-BEATS = set(list("NLA VRaJSFejaEfQ?") + ["+"])
+BEATS = set(list("NLA VRaJSFejaEfQ?"))
+ANNOTATION_EXTENSIONS = ("atr", "qrs", "ann", "ari")
 
 
 def inspect(record: str, out: str) -> int:
@@ -46,15 +49,58 @@ def read_signal_block(record: str, start: int, count: int, out: str) -> int:
     return 0
 
 
+def classify_annotation(symbol: str, note: str) -> str:
+    note = (note or "").strip()
+    # Маркеры ритма проверяются до сокращений: '+' в WFDB означает смену ритма.
+    if symbol == "+" or note.startswith("("):
+        return "RHYTHM"
+    if symbol in BEATS:
+        return "BEAT"
+    return "EVENT"
+
+
 def read_annotations(record: str, start: int, end: int, out: str) -> int:
     a = wfdb.rdann(record, "atr", sampfrom=start, sampto=end)
     items = []
-    for sample, symbol, note in zip(a.sample, a.symbol, getattr(a, "aux_note", [""] * len(a.symbol))):
+    for ordinal, (sample, symbol, note) in enumerate(zip(
+        a.sample, a.symbol, getattr(a, "aux_note", [""] * len(a.symbol))
+    )):
         note = str(note).replace("\x00", "")
-        level = "BEAT" if symbol in BEATS else ("RHYTHM" if note.startswith("(") else "EVENT")
-        items.append({"sample": int(sample), "symbol": str(symbol), "aux_note": note, "level": level})
+        items.append({
+            "sample": int(sample),             # абсолютная координата исходной записи
+            "symbol": str(symbol),
+            "aux_note": note,
+            "level": classify_annotation(str(symbol), note),
+            "ordinal": ordinal,
+            "source_file": os.path.basename(record) + ".atr",
+            "method": "wfdb.rdann",
+        })
     with open(out, "w", encoding="utf-8") as f:
         json.dump(items, f, ensure_ascii=False)
+    return 0
+
+
+def write_manifest(record: str, out: str) -> int:
+    header = wfdb.rdheader(record)
+    files = set(header.file_name)
+    base = os.path.basename(record)
+    for ext in ANNOTATION_EXTENSIONS:
+        candidate = f"{base}.{ext}"
+        if os.path.exists(os.path.join(os.path.dirname(record), candidate)):
+            files.add(candidate)
+    hashes = {}
+    for name in sorted(files):
+        path = os.path.join(os.path.dirname(record), name)
+        digest = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(chunk)
+        hashes[name] = digest.hexdigest()
+    manifest_sha256 = hashlib.sha256(
+        json.dumps(hashes, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump({"record": base, "files": hashes, "manifest_sha256": manifest_sha256}, f, ensure_ascii=False)
     return 0
 
 
@@ -69,6 +115,8 @@ def main() -> int:
         return read_signal_block(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     if command == "read_annotations":
         return read_annotations(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    if command == "manifest":
+        return write_manifest(sys.argv[2], sys.argv[3])
     print("unknown command", file=sys.stderr)
     return 2
 

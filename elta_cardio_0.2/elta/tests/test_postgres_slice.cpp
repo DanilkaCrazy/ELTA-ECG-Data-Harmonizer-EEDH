@@ -72,6 +72,7 @@ private slots:
         QCOMPARE(counts.channels, 2);
         QVERIFY(counts.annotations > 0);
         QCOMPARE(counts.provenanceCount, 1);
+        QVERIFY(QFile::exists(counts.storageUri));
 
         QVERIFY2(persistence.importRecord(ir, options, h5Path, &error), qPrintable(error));
         QVERIFY2(persistence.verify(options.datasetName, ir.ref.sourceRecordKey,
@@ -79,6 +80,63 @@ private slots:
         QCOMPARE(counts.signalCount, 1);       // повторный импорт не создал дубликат
         QCOMPARE(counts.annotations, 14);      // 14 аннотаций record 100 в первых 10 с
         QCOMPARE(counts.provenanceCount, 1);
+#endif
+    }
+    void test_changed_source_gets_new_fingerprint()
+    {
+#if !defined(ELTA_MITBIH_RECORD)
+        QSKIP("MIT-BIH record not available");
+#else
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        QTemporaryDir dir;
+        const QString src = QStringLiteral(ELTA_MITBIH_RECORD);
+        for (const auto& ext : {"hea", "dat", "atr"})
+            QVERIFY(QFile::copy(src + "." + ext, dir.path() + "/100." + ext));
+        QFile dat(dir.path() + "/100.dat");
+        QVERIFY(dat.open(QIODevice::ReadWrite));
+        dat.seek(16);
+        const QByteArray byte = dat.read(1);
+        dat.seek(16);
+        dat.write(QByteArray(1, char(byte[0] ^ 0x01)));
+        dat.close();
+
+        WfdbAdapter adapter;
+        QString error;
+        const auto changed = adapter.readRecord(dir.path() + "/100", 0, 3600, &error);
+        QVERIFY2(!changed.signalList.empty(), qPrintable(error));
+        QVERIFY(changed.ref.sourceSha256.size() == 32);
+        QVERIFY(changed.ref.sourceSha256 != QByteArray::fromHex("0000000000000000000000000000000000000000000000000000000000000000"));
+
+        EltaPersistence persistence;
+        PersistenceOptions options;
+        options.datasetName = "MIT-BIH changed";
+        options.subjectKey = "patient_100";
+        QVERIFY2(persistence.importRecord(changed, options, "signals/mitdb/changed.h5", &error), qPrintable(error));
+        PersistenceCounts counts;
+        QVERIFY2(persistence.verify(options.datasetName, "100", changed.signalList[0].importFingerprint, &counts, &error), qPrintable(error));
+        QCOMPARE(counts.signalCount, 1);
+#endif
+    }
+
+    void test_fk_failure_rolls_back()
+    {
+#if !defined(ELTA_MITBIH_RECORD)
+        QSKIP("MIT-BIH record not available");
+#else
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        WfdbAdapter adapter;
+        QString error;
+        auto ir = adapter.readRecord(QStringLiteral(ELTA_MITBIH_RECORD), 0, 3600, &error);
+        QVERIFY2(!ir.signalList.empty(), qPrintable(error));
+        ir.signalList[0].omopProcedureOccurrenceId = 999999999; // несуществующий FK
+        EltaPersistence persistence;
+        PersistenceOptions options;
+        options.datasetName = "MIT-BIH rollback";
+        QVERIFY(!persistence.importRecord(ir, options, "signals/bad.h5", &error));
+        QVERIFY(!error.isEmpty());
+        PersistenceCounts counts;
+        QVERIFY(persistence.verify(options.datasetName, "100", ir.signalList[0].importFingerprint, &counts, &error));
+        QCOMPARE(counts.signalCount, 0);
 #endif
     }
 };

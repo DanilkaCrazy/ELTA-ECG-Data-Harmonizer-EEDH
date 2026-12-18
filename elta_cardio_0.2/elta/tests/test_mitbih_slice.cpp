@@ -37,7 +37,28 @@ private slots:
         QVERIFY(!annotations.isEmpty());
         QCOMPARE(annotations.first().sample, 18);
         QCOMPARE(annotations.first().symbol, QString("+"));
-        QCOMPARE(annotations.first().level, QString("BEAT"));
+        QCOMPARE(annotations.first().level, QString("RHYTHM")); // '+' — маркер ритма, не сокращение
+        bool foundBeat = false;
+        for (const auto& a : annotations)
+            if (a.symbol == "N") { QCOMPARE(a.level, QString("BEAT")); foundBeat = true; break; }
+        QVERIFY(foundBeat);
+#else
+        QSKIP("MIT-BIH record not available in this build");
+#endif
+    }
+
+    void test_absolute_annotation_coordinates()
+    {
+#ifdef ELTA_MITBIH_RECORD
+        WfdbAdapter adapter;
+        QString error;
+        const auto ir = adapter.readRecord(QStringLiteral(ELTA_MITBIH_RECORD), 100000, 103600, &error);
+        QVERIFY2(!ir.signalList.empty(), qPrintable(error));
+        QVERIFY(!ir.annotations.empty());
+        for (const auto& a : ir.annotations) {
+            QVERIFY(a.sampleIndex.value() >= 100000); // координата исходной записи, не фрагмента
+            QCOMPARE(a.startSample.value(), 100000);
+        }
 #else
         QSKIP("MIT-BIH record not available in this build");
 #endif
@@ -54,7 +75,7 @@ private slots:
         QCOMPARE(*record.signalList[0].nativeFs, 360.0);
         QCOMPARE(record.channels.size(), std::size_t(2));
         QVERIFY(!record.annotations.empty());
-        QCOMPARE(toDbString(record.annotations[0].level), QString("BEAT"));
+        QCOMPARE(toDbString(record.annotations[0].level), QString("RHYTHM"));
         const auto again = adapter.readRecord(QStringLiteral(ELTA_MITBIH_RECORD), 0, 3600, &error);
         QCOMPARE(record.signalList[0].importFingerprint, again.signalList[0].importFingerprint);
 #else

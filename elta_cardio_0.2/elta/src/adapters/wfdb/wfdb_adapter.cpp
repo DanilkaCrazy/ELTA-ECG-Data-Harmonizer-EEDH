@@ -98,6 +98,9 @@ bool WfdbAdapter::readAnnotations(const QString& recordPath, qint64 start, qint6
         item.symbol = o.value("symbol").toString();
         item.auxNote = o.value("aux_note").toString();
         item.level = o.value("level").toString();
+        item.ordinal = o.value("ordinal").toInt();
+        item.sourceFile = o.value("source_file").toString();
+        item.method = o.value("method").toString();
         out->push_back(item);
     }
     return true;
@@ -113,11 +116,17 @@ EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qin
     QVector<WfdbAnnotationItem> annotations;
     if (!readAnnotations(recordPath, start, end, &annotations, error)) return record;
 
+    // Реальный SHA-256 исходных файлов (.hea/.dat/.atr), а не параметров импорта.
+    QTemporaryDir manifestDir;
+    const QString manifestPath = manifestDir.path() + "/manifest.json";
+    if (!runScript(m_script, {"manifest", recordPath, manifestPath}, error)) return {};
+    QFile mf(manifestPath);
+    if (!mf.open(QIODevice::ReadOnly)) { if (error) *error = "manifest missing"; return {}; }
+    record.sourceManifest = QJsonDocument::fromJson(mf.readAll()).object();
+    record.ref.sourceSha256 = QByteArray::fromHex(
+        record.sourceManifest.value("manifest_sha256").toString().toUtf8());
     record.ref.datasetId = QUuid::fromString(QStringLiteral("{8f6b7e4a-1c2d-4f30-9a11-0e5f7d3c9b21}"));
     record.ref.sourceRecordKey = meta.recordName;
-    record.ref.sourceSha256 = QCryptographicHash::hash(
-        QString("%1|%2|%3|%4").arg(meta.recordName).arg(start).arg(end).arg(adapterVersion()).toUtf8(),
-        QCryptographicHash::Sha256);
     record.ref.adapterVersion = adapterVersion();
     record.representation = SourceRepresentation::NativeDigital;
 
@@ -153,9 +162,13 @@ EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qin
         annotation.level = toLevel(item.level);
         annotation.sourceCode = item.symbol;
         annotation.sourceSystem = "MIT-BIH/atr";
-        annotation.sampleIndex = item.sample - start;
+        annotation.sampleIndex = item.sample;  // абсолютная координата исходной записи
+        annotation.startSample = start;
         annotation.status = MappingStatus::Unmapped;
-        annotation.method = "wfdb.rdann";
+        annotation.method = item.method.isEmpty() ? "wfdb.rdann" : item.method;
+        annotation.sourceFile = item.sourceFile;
+        annotation.auxNote = item.auxNote;
+        annotation.ordinal = item.ordinal;
         record.annotations.push_back(annotation);
     }
     return record;

@@ -15,8 +15,9 @@ pg_isready -h localhost -p 5432
 Скачать `postgresql-15.20-1-windows-x64-binaries.zip` с `get.enterprisedb.com`, распаковать, затем:
 
 ```
-<bin>\initdb.exe -D <data> -U postgres -A trust --encoding=UTF8
-<bin>\pg_ctl.exe -D <data> -o "-p 5432" -l <log> start
+<bin>\initdb.exe -D <data> -U postgres --auth=scram-sha-256 --pwfile=<password-file> --encoding=UTF8
+<bin>\pg_ctl.exe -D <data> -o "-c listen_addresses=localhost -p 5432" -l <log> start
+REM Пароль передаётся только через PGPASSWORD в переменных окружения, не в Git.
 ```
 
 Если сервер должен пережить завершение оболочки, запускайте `postgres.exe` отдельным процессом (`Start-Process`).

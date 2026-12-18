@@ -75,7 +75,8 @@ struct EcgAnnotation {
     AnnotationLevel level = AnnotationLevel::Record;
     QString sourceCode;
     QString sourceSystem;
-    std::optional<qint64> sampleIndex;
+    std::optional<qint64> sampleIndex;  // координаты исходной записи
+    std::optional<qint64> startSample;  // начало фрагмента, к которому относится сигнал
     std::optional<double> timeS;
     std::optional<double> durationS;
     QString lead;
@@ -84,6 +85,9 @@ struct EcgAnnotation {
     QString eltaCode;
     QString method;
     QString reviewer;
+    QString sourceFile;
+    QString auxNote;
+    int ordinal = 0;
 };
 
 struct EcgProcessingRun {
@@ -119,4 +123,5 @@ struct EcgIrRecord {
     std::vector<EcgChannel> channels;
     std::vector<EcgAnnotation> annotations;
     std::vector<EcgProcessingRun> processingRuns;
+    QJsonObject sourceManifest;
 };

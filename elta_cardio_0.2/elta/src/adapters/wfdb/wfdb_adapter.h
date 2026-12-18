@@ -24,10 +24,13 @@ struct SignalBlock {
 };
 
 struct WfdbAnnotationItem {
-    qint64 sample = 0;
+    qint64 sample = 0;       // абсолютная координата в исходной записи
     QString symbol;
     QString auxNote;
     QString level;
+    int ordinal = 0;
+    QString sourceFile;
+    QString method;
 };
 
 // Thin C++ wrapper over the official `wfdb` Python library.

@@ -84,10 +84,15 @@ def do_import(descriptor_path: str) -> int:
                      d.get("axis_order", "channel,sample"), fingerprint, d.get("omop_procedure_occurrence_id")),
                 )
                 cur.execute(
-                    "SELECT signal_id FROM elta.ecg_signal WHERE source_record_id=%s AND import_fingerprint=%s",
+                    "SELECT signal_id, storage_uri FROM elta.ecg_signal WHERE source_record_id=%s AND import_fingerprint=%s",
                     (source_id, fingerprint),
                 )
-                signal_id = cur.fetchone()[0]
+                row = cur.fetchone()
+                if row is None:
+                    raise RuntimeError("signal insert failed")
+                signal_id, stored_uri = row
+                if stored_uri != d["storage_uri"]:
+                    raise RuntimeError(f"CONFLICT: fingerprint already stored with storage_uri={stored_uri}")
                 for ch in d.get("channels", []):
                     cur.execute(
                         """INSERT INTO elta.ecg_channel
@@ -102,17 +107,22 @@ def do_import(descriptor_path: str) -> int:
                 for a in d.get("annotations", []):
                     annotation_id = uuid.uuid5(
                         uuid.NAMESPACE_URL,
-                        f"{source_id}|{a.get('level','BEAT')}|{a.get('source_code','')}|{a.get('sample_index')}",
+                        "|".join(str(x) for x in (
+                            source_id, a.get("level", "BEAT"), a.get("source_code", ""),
+                            a.get("sample_index"), a.get("start_sample"), a.get("source_file", ""),
+                            a.get("ordinal"), a.get("method", ""), a.get("aux_note", ""),
+                        )),
                     )
                     cur.execute(
                         """INSERT INTO elta.ecg_annotation
                            (annotation_id, source_record_id, signal_id, annotation_level,
-                            source_code, source_system, sample_index, method, mapping_status)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                            source_code, source_system, sample_index, start_sample, method, mapping_status)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                            ON CONFLICT (annotation_id) DO NOTHING""",
                         (annotation_id, source_id, signal_id, a.get("level", "BEAT"),
                          a.get("source_code", ""), a.get("source_system", ""),
-                         a.get("sample_index"), a.get("method", "wfdb"), "UNMAPPED"),
+                         a.get("sample_index"), a.get("start_sample"),
+                         a.get("method", "wfdb"), "UNMAPPED"),
                     )
                 provenance_id = uuid.uuid5(
                     uuid.NAMESPACE_URL,
@@ -158,10 +168,11 @@ def verify(dataset_name: str, source_key: str, fingerprint_hex: str) -> int:
                 channels = cur.fetchone()[0]
                 cur.execute(
                     """SELECT count(*) FROM elta.ecg_annotation a
-                       JOIN elta.ecg_source_record r ON r.source_record_id=a.source_record_id
+                       JOIN elta.ecg_signal s ON s.signal_id=a.signal_id
+                       JOIN elta.ecg_source_record r ON r.source_record_id=s.source_record_id
                        JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id
-                       WHERE d.source_name=%s AND r.source_record_key=%s""",
-                    (dataset_name, source_key),
+                       WHERE d.source_name=%s AND r.source_record_key=%s AND s.import_fingerprint=%s""",
+                    (dataset_name, source_key, fingerprint),
                 )
                 annotations = cur.fetchone()[0]
                 cur.execute(
@@ -173,8 +184,19 @@ def verify(dataset_name: str, source_key: str, fingerprint_hex: str) -> int:
                     (dataset_name, source_key, fingerprint),
                 )
                 provenance = cur.fetchone()[0]
+                cur.execute(
+                    """SELECT s.storage_uri FROM elta.ecg_signal s
+                       JOIN elta.ecg_source_record r ON r.source_record_id=s.source_record_id
+                       JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id
+                       WHERE d.source_name=%s AND r.source_record_key=%s AND s.import_fingerprint=%s
+                       LIMIT 1""",
+                    (dataset_name, source_key, fingerprint),
+                )
+                row = cur.fetchone()
+                storage_uri = row[0] if row else ""
         print(json.dumps({"signals": signals, "channels": channels,
-                          "annotations": annotations, "provenance": provenance}))
+                          "annotations": annotations, "provenance": provenance,
+                          "storage_uri": storage_uri}))
         return 0
     except Exception as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
