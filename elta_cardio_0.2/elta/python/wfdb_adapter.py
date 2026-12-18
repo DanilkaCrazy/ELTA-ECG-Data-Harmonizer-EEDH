@@ -106,6 +106,9 @@ def write_manifest(record: str, out: str) -> int:
     header = wfdb.rdheader(record)
     files = set(header.file_name)
     base = os.path.basename(record)
+    header_file = base + ".hea"
+    if os.path.exists(os.path.join(os.path.dirname(record), header_file)):
+        files.add(header_file)
     for ext in ANNOTATION_EXTENSIONS:
         candidate = f"{base}.{ext}"
         if os.path.exists(os.path.join(os.path.dirname(record), candidate)):

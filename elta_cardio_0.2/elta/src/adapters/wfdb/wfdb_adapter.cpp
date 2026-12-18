@@ -29,6 +29,7 @@ bool runScript(const QString& script, const QStringList& args, QString* error)
 
 AnnotationLevel toLevel(const QString& level)
 {
+    if (level == "RECORD") return AnnotationLevel::Record;
     if (level == "BEAT") return AnnotationLevel::Beat;
     if (level == "RHYTHM") return AnnotationLevel::Rhythm;
     if (level == "WAVEFORM") return AnnotationLevel::Waveform;
@@ -127,9 +128,7 @@ EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qin
     record.sourceManifest = QJsonDocument::fromJson(mf.readAll()).object();
     record.ref.sourceSha256 = QByteArray::fromHex(
         record.sourceManifest.value("manifest_sha256").toString().toUtf8());
-    record.ref.datasetId = datasetName.startsWith("Chapman", Qt::CaseInsensitive)
-        ? QUuid::fromString(QStringLiteral("{3d9c1f7b-8a52-4e61-b0d4-7c2e5a9160f3}"))
-        : QUuid::fromString(QStringLiteral("{8f6b7e4a-1c2d-4f30-9a11-0e5f7d3c9b21}"));
+    record.ref.datasetId = deterministicDatasetUuid(datasetName);
     record.ref.sourceRecordKey = meta.recordName;
     record.comments = meta.comments;
     record.ref.adapterVersion = adapterVersion();
@@ -137,7 +136,8 @@ EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qin
 
     EcgSignal signal;
     signal.sourceRecordId = QUuid::createUuid();
-    signal.storageUri = "signals/mitdb/" + meta.recordName + ".h5";
+    // Адаптер не назначает физический путь: URI формирует StorageManager по датасету и fingerprint.
+    signal.storageUri.clear();
     signal.channelCount = meta.channels;
     signal.sampleCount = end - start;
     signal.nativeFs = meta.fs;

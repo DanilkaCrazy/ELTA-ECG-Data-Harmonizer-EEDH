@@ -204,9 +204,38 @@ CREATE TABLE IF NOT EXISTS elta.ecg_split_membership (
     subject_key TEXT,
     fold_number INTEGER,
     partition_name TEXT NOT NULL CHECK (partition_name IN ('TRAIN','VALIDATION','TEST','USER')),
-    PRIMARY KEY (split_id, source_record_id),
-    UNIQUE (split_id, subject_key)
+    PRIMARY KEY (split_id, source_record_id)
 );
+
+-- Один пациент может иметь несколько записей в одном fold.
+-- Запрещаем только противоречивое назначение разных fold для одного subject_key в рамках split.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname='elta_check_split_patient_fold') THEN
+    CREATE FUNCTION elta_check_split_patient_fold() RETURNS trigger AS $fn$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM elta.ecg_split_membership m
+        WHERE m.split_id = NEW.split_id
+          AND m.subject_key = NEW.subject_key
+          AND m.fold_number IS DISTINCT FROM NEW.fold_number
+      ) THEN
+        RAISE EXCEPTION 'patient assigned to conflicting folds in one split';
+      END IF;
+      RETURN NEW;
+    END;
+    $fn$ LANGUAGE plpgsql;
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='elta_split_fold_consistency') THEN
+    CREATE TRIGGER elta_split_fold_consistency
+      BEFORE INSERT OR UPDATE ON elta.ecg_split_membership
+      FOR EACH ROW EXECUTE FUNCTION elta_check_split_patient_fold();
+  END IF;
+END $$;
 
 COMMENT ON COLUMN elta.ecg_signal.omop_procedure_occurrence_id IS
     'Ссылка на procedure_occurrence официальной схемы OMOP; NULL если процедура не подтверждена источником';

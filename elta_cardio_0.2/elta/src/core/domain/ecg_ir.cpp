@@ -1,4 +1,15 @@
 #include "core/domain/ecg_ir.h"
+#include <QCryptographicHash>
+
+QUuid deterministicDatasetUuid(const QString& datasetName, const QString& datasetVersion)
+{
+    const QByteArray hash = QCryptographicHash::hash(
+        (datasetName + "|" + datasetVersion).toUtf8(), QCryptographicHash::Sha1);
+    QByteArray bytes = hash.left(16);
+    bytes[6] = char((bytes[6] & 0x0f) | 0x50);
+    bytes[8] = char((bytes[8] & 0x3f) | 0x80);
+    return QUuid::fromRfc4122(bytes);
+}
 
 QByteArray makeImportFingerprint(const QUuid& datasetId, const QString& sourceRecordKey,
                                  const QString& adapterVersion, const QByteArray& sourceSha256)

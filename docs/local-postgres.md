@@ -34,7 +34,9 @@ psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_test -f elta_cardio_0.2
 
 ```
 $env:PGHOST='localhost'; $env:PGPORT='5432'; $env:PGUSER='postgres'
-$env:PGDATABASE='elta_test'; $env:PGPASSWORD=''; $env:ELTA_TEST_PGDATABASE='elta_test'
+$env:PGDATABASE='elta_test'; $env:ELTA_TEST_PGDATABASE='elta_test'
+# Пароль задаётся через переменную окружения, не в файле репозитория:
+# $env:PGPASSWORD='<ваш пароль postgres>'
 build/msvc-x64/elta_cardio_0.2/elta/Release/elta_tests.exe
 ```
 

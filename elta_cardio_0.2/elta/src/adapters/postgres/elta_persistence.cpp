@@ -44,10 +44,10 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
     if (record.signalList.empty()) { if (error) *error = "record has no signal"; return false; }
     const auto& signal = record.signalList.front();
     QJsonObject o;
-    const QString datasetKey = options.datasetName + "|" + options.datasetVersion;
-    o["dataset_id"] = deterministicUuid(datasetKey).toString(QUuid::WithoutBraces);
-    o["source_record_id"] = deterministicUuid(datasetKey + "|" + record.ref.sourceRecordKey + "|" + record.ref.adapterVersion)
-                                .toString(QUuid::WithoutBraces);
+    o["dataset_id"] = deterministicDatasetUuid(options.datasetName, options.datasetVersion).toString(QUuid::WithoutBraces);
+    o["source_record_id"] = deterministicUuid(
+        options.datasetName + "|" + options.datasetVersion + "|" + record.ref.sourceRecordKey + "|" + record.ref.adapterVersion)
+        .toString(QUuid::WithoutBraces);
     o["signal_id"] = signal.signalId.toString(QUuid::WithoutBraces);
     o["dataset_name"] = options.datasetName;
     o["dataset_version"] = options.datasetVersion;
@@ -132,5 +132,6 @@ bool EltaPersistence::verify(const QString& datasetName, const QString& sourceRe
     out->annotations = o.value("annotations").toInt();
     out->provenanceCount = o.value("provenance").toInt();
     out->storageUri = o.value("storage_uri").toString();
+    out->recordLevelAnnotations = o.value("record_level").toInt();
     return true;
 }

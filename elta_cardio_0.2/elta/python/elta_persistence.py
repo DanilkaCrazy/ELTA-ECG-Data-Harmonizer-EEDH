@@ -194,9 +194,19 @@ def verify(dataset_name: str, source_key: str, fingerprint_hex: str) -> int:
                 )
                 row = cur.fetchone()
                 storage_uri = row[0] if row else ""
+                cur.execute(
+                    """SELECT count(*) FROM elta.ecg_annotation a
+                       JOIN elta.ecg_signal s ON s.signal_id=a.signal_id
+                       JOIN elta.ecg_source_record r ON r.source_record_id=s.source_record_id
+                       JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id
+                       WHERE d.source_name=%s AND r.source_record_key=%s
+                         AND s.import_fingerprint=%s AND a.annotation_level='RECORD'""",
+                    (dataset_name, source_key, fingerprint),
+                )
+                record_level = cur.fetchone()[0]
         print(json.dumps({"signals": signals, "channels": channels,
                           "annotations": annotations, "provenance": provenance,
-                          "storage_uri": storage_uri}))
+                          "record_level": record_level, "storage_uri": storage_uri}))
         return 0
     except Exception as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)

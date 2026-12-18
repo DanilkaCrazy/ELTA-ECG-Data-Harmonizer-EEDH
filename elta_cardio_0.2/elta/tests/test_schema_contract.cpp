@@ -57,7 +57,9 @@ private slots:
         QVERIFY(sql.contains("target_standard_concept_id BIGINT"));
         QVERIFY(sql.contains("elta_code TEXT"));
         QVERIFY(sql.contains("snapshot_id UUID REFERENCES elta.terminology_snapshot"));
-        QVERIFY(sql.contains("UNIQUE (split_id, subject_key)"));
+        QVERIFY(!sql.contains("UNIQUE (split_id, subject_key)"));
+        QVERIFY(sql.contains("elta_check_split_patient_fold"));
+        QVERIFY(sql.contains("elta_split_fold_consistency"));
         QVERIFY(sql.contains("'TRAIN','VALIDATION','TEST','USER'"));
         QVERIFY(sql.contains("'RECORD','RHYTHM','BEAT','WAVEFORM','EVENT','QUALITY'"));
     }

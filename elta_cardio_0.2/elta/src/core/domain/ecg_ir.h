@@ -10,6 +10,9 @@ enum class ChannelProvenance { Measured, Derived, Reconstructed };
 enum class AnnotationLevel { Record, Rhythm, Beat, Waveform, Event, Quality };
 enum class MappingStatus { Mapped, Review, Unmapped, Conflict };
 
+// Единственный источник идентичности набора данных для fingerprint и PostgreSQL.
+QUuid deterministicDatasetUuid(const QString& datasetName, const QString& datasetVersion = "1.0.0");
+
 QByteArray makeImportFingerprint(const QUuid& datasetId, const QString& sourceRecordKey,
                                  const QString& adapterVersion, const QByteArray& sourceSha256);
 

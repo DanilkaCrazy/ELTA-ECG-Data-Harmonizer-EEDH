@@ -46,6 +46,8 @@ private slots:
 
         const auto ir = adapter.readRecord(record, 0, 5000, &error, "Chapman-Shaoxing");
         QVERIFY2(!ir.signalList.empty(), qPrintable(error));
+        QVERIFY(!ir.annotations.empty());
+        QCOMPARE(toDbString(ir.annotations[0].level), QString("RECORD"));
         QVERIFY(ir.sourceManifest.contains("files"));
         QVERIFY(ir.comments.join("\n").contains("Dx:"));
         QVERIFY(!ir.annotations.empty());
@@ -61,6 +63,8 @@ private slots:
         QTemporaryDir dir;
         WfdbAdapter adapter;
         QString error;
+        WfdbMetadata meta;
+        QVERIFY2(adapter.inspect(QStringLiteral(ELTA_CHAPMAN_RECORD), &meta, &error), qPrintable(error));
         const auto ir = adapter.readRecord(QStringLiteral(ELTA_CHAPMAN_RECORD), 0, 5000, &error, "Chapman-Shaoxing");
         QVERIFY2(!ir.signalList.empty(), qPrintable(error));
 
@@ -81,13 +85,11 @@ private slots:
         h5.channelCount = 12;
         h5.sampleCount = 5000;
         h5.nativeFs = 500.0;
-        for (int i = 0; i < 12; ++i) {
-            h5.leadNames << QStringLiteral("L%1").arg(i);
-            h5.units << "mV";
-            h5.gains << 1000;
-            h5.adcZero << 0;
-            h5.availability << true;
-        }
+        h5.leadNames = meta.leads;
+        h5.units = meta.units;
+        h5.gains = meta.gains;
+        h5.adcZero = meta.adcZero;
+        h5.availability = QVector<bool>(meta.channels, true);
         h5.adapterVersion = adapter.adapterVersion();
         const QString descriptor = dir.path() + "/h5.json";
         QFile dj(descriptor);
@@ -99,6 +101,19 @@ private slots:
         writer.start("python", {QString(ELTA_TEST_SOURCE_DIR) + "/python/hdf5_writer.py", descriptor, h5Path});
         QVERIFY(writer.waitForFinished(30000));
         QCOMPARE(writer.exitCode(), 0);
+
+        const QString metaJson = dir.path() + "/h5meta.json";
+        QProcess inspector;
+        inspector.start("python", {QString(ELTA_TEST_SOURCE_DIR) + "/python/hdf5_inspect.py", h5Path, metaJson});
+        QVERIFY(inspector.waitForFinished(20000));
+        QCOMPARE(inspector.exitCode(), 0);
+        QFile mf(metaJson);
+        QVERIFY(mf.open(QIODevice::ReadOnly));
+        const QJsonObject h5meta = QJsonDocument::fromJson(mf.readAll()).object();
+        QStringList storedLeads;
+        for (const auto& v : h5meta.value("leads").toArray()) storedLeads << v.toString();
+        QCOMPARE(storedLeads, meta.leads);
+        QCOMPARE(h5meta.value("fs").toDouble(), 500.0);
 
         EltaPersistence persistence;
         QVERIFY2(persistence.clean("Chapman-Shaoxing", &error), qPrintable(error));
@@ -112,6 +127,7 @@ private slots:
         QCOMPARE(counts.signalCount, 1);
         QCOMPARE(counts.channels, 12);
         QVERIFY(counts.annotations >= 3);
+        QCOMPARE(counts.recordLevelAnnotations, 3);
         QCOMPARE(counts.provenanceCount, 1);
         QVERIFY(QFile::exists(counts.storageUri));
 #endif

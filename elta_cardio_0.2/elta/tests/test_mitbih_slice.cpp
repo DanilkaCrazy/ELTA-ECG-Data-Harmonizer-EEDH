@@ -47,6 +47,29 @@ private slots:
 #endif
     }
 
+    void test_header_change_changes_manifest()
+    {
+#ifdef ELTA_MITBIH_RECORD
+        QTemporaryDir dir;
+        WfdbAdapter adapter;
+        QString error;
+        const auto before = adapter.readRecord(QStringLiteral(ELTA_MITBIH_RECORD), 0, 3600, &error);
+        QVERIFY2(!before.signalList.empty(), qPrintable(error));
+        for (const auto& ext : {"hea", "dat", "atr"})
+            QVERIFY(QFile::copy(QStringLiteral(ELTA_MITBIH_RECORD) + "." + ext, dir.path() + "/100." + ext));
+        QFile hea(dir.path() + "/100.hea");
+        QVERIFY(hea.open(QIODevice::Append));
+        hea.write("\n# modified header for manifest test\n");
+        hea.close();
+        const auto after = adapter.readRecord(dir.path() + "/100", 0, 3600, &error);
+        QVERIFY2(!after.signalList.empty(), qPrintable(error));
+        QVERIFY(before.ref.sourceSha256 != after.ref.sourceSha256);
+        QVERIFY(before.signalList[0].importFingerprint != after.signalList[0].importFingerprint);
+#else
+        QSKIP("MIT-BIH record not available");
+#endif
+    }
+
     void test_absolute_annotation_coordinates()
     {
 #ifdef ELTA_MITBIH_RECORD
