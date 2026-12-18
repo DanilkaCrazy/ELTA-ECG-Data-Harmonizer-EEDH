@@ -25,7 +25,9 @@ file(GLOB_RECURSE ELTA_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DI
 
 add_library(elta_core STATIC ${ELTA_CORE_SOURCES})
 target_include_directories(elta_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_compile_definitions(elta_core PUBLIC ELTA_WFDB_ADAPTER_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/wfdb_adapter.py")
+target_compile_definitions(elta_core PUBLIC
+  ELTA_WFDB_ADAPTER_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/wfdb_adapter.py"
+  ELTA_PERSISTENCE_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/elta_persistence.py")
 target_link_libraries(elta_core PUBLIC Qt6::Widgets Qt6::Concurrent)
 
 qt_add_executable(elta WIN32 "${CMAKE_CURRENT_SOURCE_DIR}/src/app/main.cpp")

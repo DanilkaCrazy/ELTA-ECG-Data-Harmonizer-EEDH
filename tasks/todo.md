@@ -41,7 +41,9 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] ECG-IR: каналы MLII/V5, fs 360, gain 200, BEAT-аннотации, fingerprint
 - [x] HDF5 round-trip реальных значений MIT-BIH
 - [x] Регрессия: 22 набора тестов, 0 failures
-- [ ] PostgreSQL-сохранение метаданных MIT-BIH — следующий шаг
+- [x] PostgreSQL-сохранение метаданных MIT-BIH: 1 dataset, 1 source record, 1 signal, 2 channels, 14 annotations, 1 provenance
+- [x] Транзакционность через psycopg `with connect()`; идемпотентность по import_fingerprint + детерминированные ID аннотаций/provenance
+- [x] Интеграционный тест против реальной PostgreSQL 15 (локальный кластер, env PG*)
 
 ## Checkpoint: Contract Hardening (2026-12-17)
 
