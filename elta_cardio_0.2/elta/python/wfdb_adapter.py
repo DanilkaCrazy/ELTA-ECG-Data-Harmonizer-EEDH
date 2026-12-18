@@ -60,6 +60,27 @@ def classify_annotation(symbol: str, note: str) -> str:
 
 
 def read_annotations(record: str, start: int, end: int, out: str) -> int:
+    # WFDB beat annotations exist in MIT-BIH; Chapman 1.0.0 stores record-level
+    # SNOMED CT codes in header comments instead. Never invent beat events.
+    if not os.path.exists(record + ".atr"):
+        header = wfdb.rdheader(record)
+        items = []
+        for line in header.comments:
+            if not (line.startswith("Dx:") or line.startswith("#Dx:")):
+                continue
+            payload = line[4:] if line.startswith("Dx:") else line[5:]
+            for ordinal, code in enumerate(payload.split(",")):
+                code = code.strip()
+                if code:
+                    items.append({
+                        "sample": 0, "symbol": code, "aux_note": "",
+                        "level": "RECORD", "ordinal": ordinal,
+                        "source_file": os.path.basename(record) + ".hea",
+                        "source_system": "Chapman-SNOMED-CT", "method": "wfdb.rdheader",
+                    })
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump(items, f, ensure_ascii=False)
+        return 0
     a = wfdb.rdann(record, "atr", sampfrom=start, sampto=end)
     items = []
     for ordinal, (sample, symbol, note) in enumerate(zip(
@@ -73,6 +94,7 @@ def read_annotations(record: str, start: int, end: int, out: str) -> int:
             "level": classify_annotation(str(symbol), note),
             "ordinal": ordinal,
             "source_file": os.path.basename(record) + ".atr",
+            "source_system": "MIT-BIH/atr",
             "method": "wfdb.rdann",
         })
     with open(out, "w", encoding="utf-8") as f:

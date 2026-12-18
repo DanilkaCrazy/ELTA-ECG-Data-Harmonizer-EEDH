@@ -102,7 +102,8 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
     o["annotations"] = annotations;
     o["provenance"] = QJsonObject{{"adapter", "WFDBAdapter"},
                                   {"version", record.ref.adapterVersion},
-                                  {"source_manifest", record.sourceManifest}};
+                                  {"source_manifest", record.sourceManifest},
+                                  {"comments", QJsonValue(QJsonArray::fromStringList(record.comments))}};
 
     QTemporaryDir dir;
     if (!dir.isValid()) { if (error) *error = "temporary dir unavailable"; return false; }
@@ -112,6 +113,11 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
     f.write(QJsonDocument(o).toJson());
     f.close();
     return runPersistence(m_script, {"import", path}, error);
+}
+
+bool EltaPersistence::clean(const QString& datasetName, QString* error) const
+{
+    return runPersistence(m_script, {"clean", datasetName}, error);
 }
 
 bool EltaPersistence::verify(const QString& datasetName, const QString& sourceRecordKey,

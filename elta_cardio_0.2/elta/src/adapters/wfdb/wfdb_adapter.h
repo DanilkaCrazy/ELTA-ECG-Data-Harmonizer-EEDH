@@ -30,6 +30,7 @@ struct WfdbAnnotationItem {
     QString level;
     int ordinal = 0;
     QString sourceFile;
+    QString sourceSystem;
     QString method;
 };
 
@@ -46,7 +47,8 @@ public:
                          SignalBlock* out, QString* error) const;
     bool readAnnotations(const QString& recordPath, qint64 start, qint64 end,
                          QVector<WfdbAnnotationItem>* out, QString* error) const;
-    EcgIrRecord readRecord(const QString& recordPath, qint64 start, qint64 end, QString* error) const;
+    EcgIrRecord readRecord(const QString& recordPath, qint64 start, qint64 end, QString* error,
+                           const QString& datasetName = QStringLiteral("MIT-BIH Arrhythmia")) const;
 
     static QString adapterVersion() { return "wfdb-python-5.0.0-elta-1.0.0"; }
 private:

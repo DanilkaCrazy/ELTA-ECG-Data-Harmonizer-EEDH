@@ -22,6 +22,7 @@ public:
     explicit EltaPersistence(QString scriptPath = QStringLiteral(ELTA_PERSISTENCE_SCRIPT));
     bool importRecord(const EcgIrRecord& record, const PersistenceOptions& options,
                       const QString& storageUri, QString* error) const;
+    bool clean(const QString& datasetName, QString* error) const;
     bool verify(const QString& datasetName, const QString& sourceRecordKey,
                 const QByteArray& fingerprint, PersistenceCounts* out, QString* error) const;
 private:

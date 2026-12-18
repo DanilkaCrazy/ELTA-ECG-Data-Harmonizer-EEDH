@@ -124,4 +124,5 @@ struct EcgIrRecord {
     std::vector<EcgAnnotation> annotations;
     std::vector<EcgProcessingRun> processingRuns;
     QJsonObject sourceManifest;
+    QStringList comments;
 };

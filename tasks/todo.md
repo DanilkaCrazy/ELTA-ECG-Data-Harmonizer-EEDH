@@ -45,6 +45,14 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Транзакционность через psycopg `with connect()`; идемпотентность по import_fingerprint + детерминированные ID аннотаций/provenance
 - [x] Интеграционный тест против реальной PostgreSQL 15 (локальный кластер, env PG*)
 
+## Checkpoint: Chapman WFDB (PhysioNet 1.0.0) (2026-12-18)
+- [x] Выбран полный PhysioNet-релиз 1.0.0 (45 152 записей) — расширяем WFDBAdapter, а не CSVAdapter
+- [x] Реальная запись JS00001: .hea/.mat, fs 500, 12 отведений I..V6, gain 1000/mV
+- [x] Диагностические коды из #Dx: в заголовке сохраняются как RECORD annotations (Chapman-SNOMED-CT), UNMAPPED до проверки
+- [x] Отсутствующий .atr не создаёт beat-аннотации
+- [x] HDF5 round-trip 60 000 отсчётов; PostgreSQL: 1 signal, 12 channels, 3 annotations, 1 provenance
+- [x] Регрессия: 24 набора тестов, 0 failures
+
 ## Checkpoint: Level C hardening (2026-12-18)
 - [x] SHA-256 реальных исходных файлов .hea/.dat/.atr + manifest_sha256 вместо псевдохеша
 - [x] import_fingerprint = SHA256(dataset || record || adapter || manifest), конфликт storage_uri при том же fingerprint

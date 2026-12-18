@@ -100,13 +100,15 @@ bool WfdbAdapter::readAnnotations(const QString& recordPath, qint64 start, qint6
         item.level = o.value("level").toString();
         item.ordinal = o.value("ordinal").toInt();
         item.sourceFile = o.value("source_file").toString();
+        item.sourceSystem = o.value("source_system").toString();
         item.method = o.value("method").toString();
         out->push_back(item);
     }
     return true;
 }
 
-EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qint64 end, QString* error) const
+EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qint64 end, QString* error,
+                                    const QString& datasetName) const
 {
     EcgIrRecord record;
     WfdbMetadata meta;
@@ -125,8 +127,11 @@ EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qin
     record.sourceManifest = QJsonDocument::fromJson(mf.readAll()).object();
     record.ref.sourceSha256 = QByteArray::fromHex(
         record.sourceManifest.value("manifest_sha256").toString().toUtf8());
-    record.ref.datasetId = QUuid::fromString(QStringLiteral("{8f6b7e4a-1c2d-4f30-9a11-0e5f7d3c9b21}"));
+    record.ref.datasetId = datasetName.startsWith("Chapman", Qt::CaseInsensitive)
+        ? QUuid::fromString(QStringLiteral("{3d9c1f7b-8a52-4e61-b0d4-7c2e5a9160f3}"))
+        : QUuid::fromString(QStringLiteral("{8f6b7e4a-1c2d-4f30-9a11-0e5f7d3c9b21}"));
     record.ref.sourceRecordKey = meta.recordName;
+    record.comments = meta.comments;
     record.ref.adapterVersion = adapterVersion();
     record.representation = SourceRepresentation::NativeDigital;
 
@@ -161,7 +166,7 @@ EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qin
         annotation.sourceRecordId = QUuid::createUuid();
         annotation.level = toLevel(item.level);
         annotation.sourceCode = item.symbol;
-        annotation.sourceSystem = "MIT-BIH/atr";
+        annotation.sourceSystem = item.sourceSystem.isEmpty() ? "MIT-BIH/atr" : item.sourceSystem;
         annotation.sampleIndex = item.sample;  // абсолютная координата исходной записи
         annotation.startSample = start;
         annotation.status = MappingStatus::Unmapped;

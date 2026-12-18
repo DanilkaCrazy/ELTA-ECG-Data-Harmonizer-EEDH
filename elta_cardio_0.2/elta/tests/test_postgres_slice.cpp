@@ -60,6 +60,7 @@ private slots:
         QCOMPARE(writer.exitCode(), 0);
 
         EltaPersistence persistence;
+        QVERIFY2(persistence.clean("MIT-BIH Arrhythmia", &error), qPrintable(error));
         PersistenceOptions options;
         options.datasetName = "MIT-BIH Arrhythmia";
         options.subjectKey = "patient_100";
@@ -108,6 +109,7 @@ private slots:
         QVERIFY(changed.ref.sourceSha256 != QByteArray::fromHex("0000000000000000000000000000000000000000000000000000000000000000"));
 
         EltaPersistence persistence;
+        QVERIFY2(persistence.clean("MIT-BIH changed", &error), qPrintable(error));
         PersistenceOptions options;
         options.datasetName = "MIT-BIH changed";
         options.subjectKey = "patient_100";
@@ -130,6 +132,7 @@ private slots:
         QVERIFY2(!ir.signalList.empty(), qPrintable(error));
         ir.signalList[0].omopProcedureOccurrenceId = 999999999; // несуществующий FK
         EltaPersistence persistence;
+        QVERIFY2(persistence.clean("MIT-BIH rollback", &error), qPrintable(error));
         PersistenceOptions options;
         options.datasetName = "MIT-BIH rollback";
         QVERIFY(!persistence.importRecord(ir, options, "signals/bad.h5", &error));

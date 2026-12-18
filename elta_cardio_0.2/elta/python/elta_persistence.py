@@ -203,9 +203,55 @@ def verify(dataset_name: str, source_key: str, fingerprint_hex: str) -> int:
         return 1
 
 
+def clean(dataset_name: str) -> int:
+    try:
+        with connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """DELETE FROM elta.ecg_provenance WHERE entity_id::uuid IN (
+                         SELECT s.signal_id FROM elta.ecg_signal s
+                         JOIN elta.ecg_source_record r ON r.source_record_id=s.source_record_id
+                         JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id WHERE d.source_name=%s)""",
+                    (dataset_name,),
+                )
+                cur.execute(
+                    """DELETE FROM elta.ecg_annotation WHERE signal_id IN (
+                         SELECT s.signal_id FROM elta.ecg_signal s
+                         JOIN elta.ecg_source_record r ON r.source_record_id=s.source_record_id
+                         JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id WHERE d.source_name=%s)""",
+                    (dataset_name,),
+                )
+                cur.execute(
+                    """DELETE FROM elta.ecg_channel WHERE signal_id IN (
+                         SELECT s.signal_id FROM elta.ecg_signal s
+                         JOIN elta.ecg_source_record r ON r.source_record_id=s.source_record_id
+                         JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id WHERE d.source_name=%s)""",
+                    (dataset_name,),
+                )
+                cur.execute(
+                    """DELETE FROM elta.ecg_signal WHERE source_record_id IN (
+                         SELECT r.source_record_id FROM elta.ecg_source_record r
+                         JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id WHERE d.source_name=%s)""",
+                    (dataset_name,),
+                )
+                cur.execute(
+                    """DELETE FROM elta.ecg_source_record WHERE dataset_id IN (
+                         SELECT dataset_id FROM elta.ecg_dataset WHERE source_name=%s)""",
+                    (dataset_name,),
+                )
+                cur.execute("DELETE FROM elta.ecg_dataset WHERE source_name=%s", (dataset_name,))
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 1
+    print(json.dumps({"cleaned": dataset_name}))
+    return 0
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         return 2
+    if sys.argv[1] == "clean":
+        return clean(sys.argv[2])
     if sys.argv[1] == "import":
         return do_import(sys.argv[2])
     if sys.argv[1] == "verify":

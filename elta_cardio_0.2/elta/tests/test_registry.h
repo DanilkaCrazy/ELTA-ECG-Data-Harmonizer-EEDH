@@ -24,3 +24,4 @@ QObject* createOmopExportTest();
 QObject* createHarmonizerContractTest();
 QObject* createMitbihSliceTest();
 QObject* createPostgresSliceTest();
+QObject* createChapmanSliceTest();
