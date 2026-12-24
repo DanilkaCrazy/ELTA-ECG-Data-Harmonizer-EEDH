@@ -35,7 +35,7 @@ private slots:
         QVector<WfdbAnnotationItem> annotations;
         QVERIFY2(adapter.readAnnotations(record, 0, 3600, &annotations, &error), qPrintable(error));
         QVERIFY(!annotations.isEmpty());
-        QCOMPARE(annotations.first().sample, 18);
+        QCOMPARE(annotations.first().sample.value(), qint64(18));
         QCOMPARE(annotations.first().symbol, QString("+"));
         QCOMPARE(annotations.first().level, QString("RHYTHM")); // '+' — маркер ритма, не сокращение
         bool foundBeat = false;

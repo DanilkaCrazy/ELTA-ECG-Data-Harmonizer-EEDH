@@ -95,7 +95,8 @@ bool WfdbAdapter::readAnnotations(const QString& recordPath, qint64 start, qint6
     for (const auto& v : arr) {
         const QJsonObject o = v.toObject();
         WfdbAnnotationItem item;
-        item.sample = o.value("sample").toDouble();
+        if (!o.value("sample").isNull() && o.contains("sample"))
+            item.sample = qint64(o.value("sample").toDouble());
         item.symbol = o.value("symbol").toString();
         item.auxNote = o.value("aux_note").toString();
         item.level = o.value("level").toString();
@@ -168,7 +169,8 @@ EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qin
         annotation.sourceCode = item.symbol;
         annotation.sourceSystem = item.sourceSystem.isEmpty() ? "MIT-BIH/atr" : item.sourceSystem;
         annotation.sampleIndex = item.sample;  // абсолютная координата исходной записи
-        annotation.startSample = start;
+        annotation.startSample = item.level == "RECORD" ? std::nullopt
+                                                        : std::optional<qint64>(start);
         annotation.status = MappingStatus::Unmapped;
         annotation.method = item.method.isEmpty() ? "wfdb.rdann" : item.method;
         annotation.sourceFile = item.sourceFile;

@@ -45,6 +45,16 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Транзакционность через psycopg `with connect()`; идемпотентность по import_fingerprint + детерминированные ID аннотаций/provenance
 - [x] Интеграционный тест против реальной PostgreSQL 15 (локальный кластер, env PG*)
 
+## Этап 1 — Стабилизация данных (2026-12-24)
+- [x] `migrations/004_ecg_annotation_and_split_evolution.sql`: идемпотентный апгрейд существующей БД (source_payload JSONB, CHECK с UNKNOWN по фактическому имени ограничения, снятие legacy UNIQUE (split_id, subject_key), триггер fold)
+- [x] `python/test_migration_upgrade.py`: тест перехода от схемы до 0a6c470 → 004 → 002 в изолированной temporary-схеме; подключён к `elta_tests.exe` и CI `migrations.yml`
+- [x] `elta_persistence.py`: сравнение `source_sha256` при ON CONFLICT, явная ошибка `SOURCE_CONTENT_CHANGED` (транзакция откатывается)
+- [x] `PtbxlSession` + `serve` в `ptbxl_csv_reader.py`: один процесс на датасет, индекс CSV и кеш SHA; 40 записей × 2 представления ~0.22 с на метаданные/манифесты
+- [x] `source_sha256` PTB-XL = хеш полного манифеста ЭКГ (hr+lr+CSV), `import_fingerprint` различает 100/500 Гц
+- [x] RECORD-аннотации PTB-XL и Chapman: `sampleIndex`/`startSample` = nullopt
+- [x] Массовый тест: 40 записей hr+lr, 20 реальных HDF5/PostgreSQL импортов, инварианты patient/fold, fingerprint, idempotency, существование URI
+- [x] Регрессия: 25 наборов тестов, 0 failures
+
 ## Checkpoint: PTB-XL 1.0.3 (2026-12-24)
 - [x] PtbxlMetadataReader (CSV validation: 21 799 записей, 0 дублей ecg_id; scp_codes; scp_statements)
 - [x] PtbxlAdapter: WFDB hr/lr + CSV, source_record_key = ecg_id, subject_key = patient_id

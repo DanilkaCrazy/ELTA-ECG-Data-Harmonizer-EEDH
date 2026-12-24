@@ -24,7 +24,7 @@ struct SignalBlock {
 };
 
 struct WfdbAnnotationItem {
-    qint64 sample = 0;       // абсолютная координата в исходной записи
+    std::optional<qint64> sample; // абсолютная координата; nullopt для RECORD-меток
     QString symbol;
     QString auxNote;
     QString level;

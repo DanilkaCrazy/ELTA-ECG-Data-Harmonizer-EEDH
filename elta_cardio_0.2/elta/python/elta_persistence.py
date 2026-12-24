@@ -70,7 +70,13 @@ def do_import(descriptor_path: str) -> int:
                 row = cur.fetchone()
                 if row is None:
                     raise RuntimeError("source record insert failed")
-                source_id = row[0]
+                source_id, stored_sha = row
+                new_sha = bytes.fromhex(d.get("source_sha256", ""))
+                if stored_sha != new_sha:
+                    raise RuntimeError(
+                        "SOURCE_CONTENT_CHANGED: source_sha256 differs from the stored "
+                        "value for this source_record_key"
+                    )
                 cur.execute(
                     """INSERT INTO elta.ecg_signal
                        (signal_id, source_record_id, storage_uri, storage_format, schema_version,

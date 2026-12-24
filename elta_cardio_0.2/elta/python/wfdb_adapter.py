@@ -73,7 +73,7 @@ def read_annotations(record: str, start: int, end: int, out: str) -> int:
                 code = code.strip()
                 if code:
                     items.append({
-                        "sample": 0, "symbol": code, "aux_note": "",
+                        "sample": None, "symbol": code, "aux_note": "",
                         "level": "RECORD", "ordinal": ordinal,
                         "source_file": os.path.basename(record) + ".hea",
                         "source_system": "Chapman-SNOMED-CT", "method": "wfdb.rdheader",

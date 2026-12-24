@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <QFile>
 #include <QDir>
+#include <QProcess>
 #include "test_registry.h"
 
 class SchemaContractTest : public QObject
@@ -77,6 +78,32 @@ private slots:
         QVERIFY2(QFile::exists(root + "/generated/5.4/elta_vocabulary_unique.sql"),
                  qPrintable(root + "/generated/5.4/elta_vocabulary_unique.sql"));
         QVERIFY(!sql54.contains("COMMENT ON COLUMN"));
+    }
+
+    void test_evolution_migration_contract()
+    {
+        const QString root = QString(ELTA_TEST_SOURCE_DIR) + "/migrations";
+        QVERIFY(QFile::exists(root + "/legacy/002_elta_extension_legacy.sql"));
+        QFile f(root + "/004_ecg_annotation_and_split_evolution.sql");
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString sql = QString::fromUtf8(f.readAll());
+        QVERIFY(sql.contains("ADD COLUMN IF NOT EXISTS source_payload JSONB"));
+        QVERIFY(sql.contains("pg_constraint"));
+        QVERIFY(sql.contains("'UNKNOWN'"));
+        QVERIFY(sql.contains("elta_split_fold_consistency"));
+    }
+
+    void test_legacy_schema_upgrade_on_postgres()
+    {
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        QProcess process;
+        process.start("python", {QString(ELTA_TEST_SOURCE_DIR) +
+                                 "/python/test_migration_upgrade.py",
+                                 QString(ELTA_TEST_SOURCE_DIR) + "/migrations"});
+        QVERIFY2(process.waitForFinished(60000), "migration upgrade test timed out");
+        QCOMPARE(process.exitCode(), 0);
+        const QString err = QString::fromUtf8(process.readAllStandardError()).trimmed();
+        QVERIFY2(err.isEmpty(), qPrintable(err));
     }
 };
 

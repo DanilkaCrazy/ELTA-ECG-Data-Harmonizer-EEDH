@@ -3,10 +3,67 @@
 #include <QProcess>
 #include <QDataStream>
 #include <cmath>
+#include <QMap>
+#include <QSet>
 #include "adapters/ptbxl/ptbxl_adapter.h"
 #include "adapters/wfdb/wfdb_adapter.h"
 #include "adapters/postgres/elta_persistence.h"
 #include "storage/hdf5/hdf5_contract.h"
+
+namespace {
+QString signalPathFor(const QString& root, int ecgId, const QString& variant)
+{
+    const QString folder = QString::number((ecgId / 1000) * 1000).rightJustified(5, '0');
+    const QString name = QString::number(ecgId).rightJustified(5, '0') + "_" + variant;
+    return root + "/records" + (variant == "lr" ? "100" : "500") + "/" + folder + "/" + name;
+}
+
+bool writeHdf5(const EcgIrRecord& ir, const QString& root, const QTemporaryDir& dir,
+               const QString& variant, QString* outPath, QString* error)
+{
+    const auto& sig = ir.signalList[0];
+    WfdbAdapter wfdb;
+    SignalBlock block;
+    if (!wfdb.readSignalBlock(signalPathFor(root, ir.ref.sourceRecordKey.toInt(), variant),
+                              0, sig.sampleCount, &block, error)) return false;
+    const QString raw = dir.path() + "/" + ir.ref.sourceRecordKey + "_" + variant + ".bin";
+    QFile rawFile(raw);
+    if (!rawFile.open(QIODevice::WriteOnly)) { *error = "raw write failed"; return false; }
+    QDataStream ds(&rawFile);
+    ds.setByteOrder(QDataStream::LittleEndian);
+    ds.setFloatingPointPrecision(QDataStream::SinglePrecision);
+    for (float v : block.values) ds << v;
+    rawFile.close();
+
+    Hdf5Descriptor h5;
+    h5.recordKey = ir.ref.sourceRecordKey;
+    h5.dataPath = raw;
+    h5.channelCount = sig.channelCount;
+    h5.sampleCount = sig.sampleCount;
+    h5.nativeFs = sig.nativeFs;
+    h5.adapterVersion = ir.ref.adapterVersion;
+    for (const auto& ch : ir.channels) {
+        h5.leadNames << ch.canonicalLead;
+        h5.units << ch.unit;
+        h5.gains << ch.gain.value_or(0.0);
+        h5.adcZero << ch.adcZero.value_or(0.0);
+        h5.availability << ch.available;
+    }
+    const QString descriptor = dir.path() + "/" + ir.ref.sourceRecordKey + "_" + variant + ".json";
+    QFile dj(descriptor);
+    if (!dj.open(QIODevice::WriteOnly)) { *error = "descriptor write failed"; return false; }
+    dj.write(QJsonDocument(h5.toJson()).toJson());
+    dj.close();
+    *outPath = dir.path() + "/" + ir.ref.sourceRecordKey + "_" + variant + ".h5";
+    QProcess writer;
+    writer.start("python", {QString(ELTA_TEST_SOURCE_DIR) + "/python/hdf5_writer.py", descriptor, *outPath});
+    if (!writer.waitForFinished(30000) || writer.exitCode() != 0) {
+        *error = QString::fromUtf8(writer.readAllStandardError()).trimmed();
+        return false;
+    }
+    return true;
+}
+}
 
 class PtbxlSliceTest : public QObject
 {
@@ -53,6 +110,8 @@ private slots:
         QCOMPARE(hr.channels[11].canonicalLead, QString("V6"));
         QVERIFY(!hr.annotations.empty());
         QCOMPARE(toDbString(hr.annotations[0].level), QString("RECORD"));
+        QVERIFY(!hr.annotations[0].sampleIndex.has_value());
+        QVERIFY(!hr.annotations[0].startSample.has_value());
         QCOMPARE(hr.annotations[0].status, MappingStatus::Unmapped); // NORM=100
         QCOMPARE(hr.annotations[1].status, MappingStatus::UnknownStatus);  // value=0
         QVERIFY(hr.split.has_value());
@@ -234,6 +293,97 @@ private slots:
         conflict.membership->partition = "TRAIN";
         QVERIFY(!persistence.importRecord(conflict, options, "signals/ptbxl/conflict.h5", &error));
         QVERIFY(error.contains("conflicting folds"));
+#endif
+    }
+
+    void test_mass_metadata_batch_and_import_invariants()
+    {
+#if !defined(ELTA_PTBXL_ROOT)
+        QSKIP("PTB-XL 1.0.3 not available");
+#else
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        const QString root = QStringLiteral(ELTA_PTBXL_ROOT);
+        PtbxlAdapter adapter;
+        QString error;
+        QVector<int> ids;
+        for (int i = 1; i <= 20; ++i) ids << i;
+        for (int i = 100; i <= 119; ++i) ids << i;
+
+        // Один долгоживущий процесс на 40 записей × 2 представления.
+        QVector<EcgIrRecord> hr, lr;
+        QVERIFY2(adapter.buildRecords(root, ids, "hr", 0, 5000, &hr, &error), qPrintable(error));
+        QVERIFY2(adapter.buildRecords(root, ids, "lr", 0, 1000, &lr, &error), qPrintable(error));
+        QCOMPARE(hr.size(), ids.size());
+        QCOMPARE(lr.size(), ids.size());
+
+        QMap<QString, int> patientFold;
+        QSet<QByteArray> fingerprints;
+        for (qsizetype i = 0; i < ids.size(); ++i) {
+            const auto& h = hr[i];
+            const auto& l = lr[i];
+            QCOMPARE(h.ref.sourceRecordKey, QString::number(ids[i]));
+            QCOMPARE(h.signalList[0].sampleCount, qint64(5000));
+            QCOMPARE(*h.signalList[0].nativeFs, 500.0);
+            QCOMPARE(l.signalList[0].sampleCount, qint64(1000));
+            QCOMPARE(*l.signalList[0].nativeFs, 100.0);
+            QCOMPARE(h.channels.size(), std::size_t(12));
+            QCOMPARE(l.channels.size(), std::size_t(12));
+            QVERIFY(!h.annotations.empty());
+            QVERIFY(!h.annotations[0].sampleIndex.has_value());
+            QVERIFY(h.membership.has_value());
+            QVERIFY(l.membership.has_value());
+            QCOMPARE(h.membership->subjectKey, l.membership->subjectKey);
+            QCOMPARE(h.membership->fold, l.membership->fold);
+            const auto it = patientFold.constFind(h.membership->subjectKey);
+            if (it != patientFold.constEnd()) QCOMPARE(it.value(), h.membership->fold);
+            patientFold.insert(h.membership->subjectKey, h.membership->fold);
+            fingerprints.insert(h.signalList[0].importFingerprint);
+            QVERIFY(h.signalList[0].importFingerprint != l.signalList[0].importFingerprint);
+            QCOMPARE(h.ref.sourceSha256, l.ref.sourceSha256);
+        }
+        QCOMPARE(fingerprints.size(), ids.size());
+
+        EltaPersistence persistence;
+        QVERIFY2(persistence.clean("PTB-XL mass", &error), qPrintable(error));
+        PersistenceOptions options;
+        options.datasetName = "PTB-XL mass";
+        options.datasetVersion = "1.0.3";
+        QTemporaryDir dir;
+        QString firstHrUri;
+        int imported = 0;
+        for (int i = 0; i < 10; ++i) {
+            for (const auto* variant : {"hr", "lr"}) {
+                const auto& ir = QString(variant) == "hr" ? hr[i] : lr[i];
+                QString h5;
+                QVERIFY2(writeHdf5(ir, root, dir, variant, &h5, &error), qPrintable(error));
+                if (i == 0 && QString(variant) == "hr") firstHrUri = h5;
+                QVERIFY2(persistence.importRecord(ir, options, h5, &error), qPrintable(error));
+                PersistenceCounts counts;
+                QVERIFY2(persistence.verify(options.datasetName, ir.ref.sourceRecordKey,
+                                            ir.signalList[0].importFingerprint, &counts, &error),
+                         qPrintable(error));
+                QCOMPARE(counts.channels, 12);
+                QCOMPARE(counts.provenanceCount, 1);
+                QCOMPARE(counts.splitFold, ir.membership->fold);
+                QCOMPARE(counts.splitSubjectKey, ir.membership->subjectKey);
+                QVERIFY(QFile::exists(counts.storageUri));
+                ++imported;
+            }
+        }
+        QCOMPARE(imported, 20);
+
+        // Свежий повторный импорт не создаёт дубликатов сигнала/provenance.
+        const auto fresh = adapter.buildRecord(root, 1, "hr", 0, 5000, &error);
+        QVERIFY2(!fresh.signalList.empty(), qPrintable(error));
+        QVERIFY2(persistence.importRecord(fresh, options, firstHrUri, &error),
+                 qPrintable(error));
+        PersistenceCounts counts;
+        QVERIFY2(persistence.verify(options.datasetName, "1",
+                                    hr[0].signalList[0].importFingerprint, &counts, &error),
+                 qPrintable(error));
+        QCOMPARE(counts.signalCount, 1);
+        QCOMPARE(counts.provenanceCount, 1);
+        QCOMPARE(counts.splitRows, 1);
 #endif
     }
 };

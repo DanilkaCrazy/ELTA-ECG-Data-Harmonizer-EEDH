@@ -43,6 +43,10 @@ jobs:
           createdb -h localhost -U postgres elta_cdm54
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm54 -f "$MIG/003_omop_cdm54_compat.sql"
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm54 -f "$MIG/002_elta_extension.sql"
+      - name: Verify legacy-to-current schema upgrade path
+        run: |
+          PGDATABASE=elta_cdm55 python3 elta_cardio_0.2/elta/python/test_migration_upgrade.py \
+            elta_cardio_0.2/elta/migrations
       - name: Verify schema objects
         run: |
           psql -h localhost -U postgres -d elta_cdm55 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='elta'"

@@ -42,12 +42,15 @@ private slots:
         for (const auto& a : annotations) {
             QCOMPARE(a.level, QString("RECORD"));
             QCOMPARE(a.sourceSystem, QString("Chapman-SNOMED-CT"));
+            QVERIFY(!a.sample.has_value());
         }
 
         const auto ir = adapter.readRecord(record, 0, 5000, &error, "Chapman-Shaoxing");
         QVERIFY2(!ir.signalList.empty(), qPrintable(error));
         QVERIFY(!ir.annotations.empty());
         QCOMPARE(toDbString(ir.annotations[0].level), QString("RECORD"));
+        QVERIFY(!ir.annotations[0].sampleIndex.has_value());
+        QVERIFY(!ir.annotations[0].startSample.has_value());
         QVERIFY(ir.sourceManifest.contains("files"));
         QVERIFY(ir.comments.join("\n").contains("Dx:"));
         QVERIFY(!ir.annotations.empty());

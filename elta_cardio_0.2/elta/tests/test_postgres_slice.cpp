@@ -120,6 +120,54 @@ private slots:
 #endif
     }
 
+    void test_source_sha_change_is_rejected()
+    {
+#if !defined(ELTA_MITBIH_RECORD)
+        QSKIP("MIT-BIH record not available");
+#else
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        QTemporaryDir dir;
+        const QString src = QStringLiteral(ELTA_MITBIH_RECORD);
+        for (const auto& ext : {"hea", "dat", "atr"})
+            QVERIFY(QFile::copy(src + "." + ext, dir.path() + "/100." + ext));
+        const QString local = dir.path() + "/100";
+
+        WfdbAdapter adapter;
+        EltaPersistence persistence;
+        QString error;
+        QVERIFY2(persistence.clean("MIT-BIH sha guard", &error), qPrintable(error));
+        PersistenceOptions options;
+        options.datasetName = "MIT-BIH sha guard";
+        options.subjectKey = "patient_100";
+
+        const auto original = adapter.readRecord(local, 0, 3600, &error);
+        QVERIFY2(!original.signalList.empty(), qPrintable(error));
+        QVERIFY2(persistence.importRecord(original, options, "signals/mitdb/guard.h5", &error), qPrintable(error));
+
+        QFile dat(local + ".dat");
+        QVERIFY(dat.open(QIODevice::ReadWrite));
+        dat.seek(16);
+        const QByteArray byte = dat.read(1);
+        dat.seek(16);
+        dat.write(QByteArray(1, char(byte[0] ^ 0x01)));
+        dat.close();
+
+        const auto changed = adapter.readRecord(local, 0, 3600, &error);
+        QVERIFY2(!changed.signalList.empty(), qPrintable(error));
+        QVERIFY(changed.ref.sourceSha256 != original.ref.sourceSha256);
+        QVERIFY(changed.signalList[0].importFingerprint != original.signalList[0].importFingerprint);
+        QVERIFY(!persistence.importRecord(changed, options, "signals/mitdb/guard_changed.h5", &error));
+        QVERIFY2(error.contains("SOURCE_CONTENT_CHANGED"), qPrintable(error));
+
+        PersistenceCounts counts;
+        QVERIFY2(persistence.verify(options.datasetName, "100",
+                                    original.signalList[0].importFingerprint, &counts, &error),
+                 qPrintable(error));
+        QCOMPARE(counts.signalCount, 1);
+        QCOMPARE(counts.provenanceCount, 1);
+#endif
+    }
+
     void test_fk_failure_rolls_back()
     {
 #if !defined(ELTA_MITBIH_RECORD)
