@@ -94,12 +94,27 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
         x["sample_index"] = a.sampleIndex.has_value() ? QJsonValue(qint64(*a.sampleIndex)) : QJsonValue::Null;
         x["start_sample"] = a.startSample.has_value() ? QJsonValue(qint64(*a.startSample)) : QJsonValue::Null;
         x["method"] = a.method;
+        x["mapping_status"] = toDbString(a.status);
         x["source_file"] = a.sourceFile;
         x["ordinal"] = a.ordinal;
         x["aux_note"] = a.auxNote;
+        x["source_value"] = a.sourceValue.has_value() ? QJsonValue(*a.sourceValue) : QJsonValue::Null;
+        x["source_payload"] = a.sourcePayload;
         annotations << x;
     }
     o["annotations"] = annotations;
+    if (record.split.has_value() && record.membership.has_value()) {
+        QJsonObject sp;
+        sp["name"] = record.split->name;
+        sp["version"] = record.split->version;
+        sp["source"] = record.split->source;
+        o["split"] = sp;
+        QJsonObject mb;
+        mb["subject_key"] = record.membership->subjectKey;
+        mb["fold"] = record.membership->fold;
+        mb["partition"] = record.membership->partition;
+        o["membership"] = mb;
+    }
     o["provenance"] = QJsonObject{{"adapter", "WFDBAdapter"},
                                   {"version", record.ref.adapterVersion},
                                   {"source_manifest", record.sourceManifest},
@@ -133,5 +148,6 @@ bool EltaPersistence::verify(const QString& datasetName, const QString& sourceRe
     out->provenanceCount = o.value("provenance").toInt();
     out->storageUri = o.value("storage_uri").toString();
     out->recordLevelAnnotations = o.value("record_level").toInt();
+    out->splitRows = o.value("split_rows").toInt();
     return true;
 }

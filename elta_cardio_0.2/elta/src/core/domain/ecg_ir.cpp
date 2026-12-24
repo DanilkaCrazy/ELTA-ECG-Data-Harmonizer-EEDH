@@ -83,6 +83,7 @@ QString toDbString(MappingStatus value)
     case MappingStatus::Mapped: return "MAPPED";
     case MappingStatus::Review: return "REVIEW";
     case MappingStatus::Unmapped: return "UNMAPPED";
+    case MappingStatus::UnknownStatus: return "UNKNOWN";
     case MappingStatus::Conflict: return "CONFLICT";
     }
     return {};

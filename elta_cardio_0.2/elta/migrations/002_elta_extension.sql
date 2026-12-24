@@ -114,11 +114,12 @@ CREATE TABLE IF NOT EXISTS elta.ecg_annotation (
     time_s DOUBLE PRECISION,
     duration_s DOUBLE PRECISION,
     lead TEXT,
-    mapping_status TEXT NOT NULL DEFAULT 'UNMAPPED' CHECK (mapping_status IN ('MAPPED','REVIEW','UNMAPPED','CONFLICT')),
+    mapping_status TEXT NOT NULL DEFAULT 'UNMAPPED' CHECK (mapping_status IN ('MAPPED','REVIEW','UNMAPPED','UNKNOWN','CONFLICT')),
     target_standard_concept_id BIGINT,
     method TEXT,
     reviewer TEXT,
-    valid_from TIMESTAMPTZ
+    valid_from TIMESTAMPTZ,
+    source_payload JSONB NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX IF NOT EXISTS ecg_annotation_record_idx ON elta.ecg_annotation(source_record_id);

@@ -111,18 +111,41 @@ def do_import(descriptor_path: str) -> int:
                             source_id, a.get("level", "BEAT"), a.get("source_code", ""),
                             a.get("sample_index"), a.get("start_sample"), a.get("source_file", ""),
                             a.get("ordinal"), a.get("method", ""), a.get("aux_note", ""),
+                            json.dumps(a.get("source_payload", {}), sort_keys=True),
+                            a.get("mapping_status", "UNMAPPED"),
                         )),
                     )
                     cur.execute(
                         """INSERT INTO elta.ecg_annotation
                            (annotation_id, source_record_id, signal_id, annotation_level,
-                            source_code, source_system, sample_index, start_sample, method, mapping_status)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                            source_code, source_system, sample_index, start_sample, method,
+                            mapping_status, source_payload)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                            ON CONFLICT (annotation_id) DO NOTHING""",
                         (annotation_id, source_id, signal_id, a.get("level", "BEAT"),
                          a.get("source_code", ""), a.get("source_system", ""),
                          a.get("sample_index"), a.get("start_sample"),
-                         a.get("method", "wfdb"), "UNMAPPED"),
+                         a.get("method", "wfdb"), a.get("mapping_status", "UNMAPPED"),
+                         json.dumps(a.get("source_payload", {}), ensure_ascii=False)),
+                    )
+                split = d.get("split")
+                membership = d.get("membership")
+                if split and membership:
+                    split_id = uuid.uuid5(uuid.NAMESPACE_URL, f"{dataset_id}|{split['name']}|{split['version']}")
+                    cur.execute(
+                        """INSERT INTO elta.ecg_dataset_split
+                           (split_id, dataset_id, split_name, split_version, split_source)
+                           VALUES (%s,%s,%s,%s,%s)
+                           ON CONFLICT (dataset_id, split_name, split_version) DO NOTHING""",
+                        (split_id, dataset_id, split["name"], split["version"], split.get("source", "")),
+                    )
+                    cur.execute(
+                        """INSERT INTO elta.ecg_split_membership
+                           (split_id, source_record_id, subject_key, fold_number, partition_name)
+                           VALUES (%s,%s,%s,%s,%s)
+                           ON CONFLICT (split_id, source_record_id) DO NOTHING""",
+                        (split_id, source_id, membership["subject_key"],
+                         int(membership["fold"]), membership["partition"]),
                     )
                 provenance_id = uuid.uuid5(
                     uuid.NAMESPACE_URL,
@@ -204,9 +227,18 @@ def verify(dataset_name: str, source_key: str, fingerprint_hex: str) -> int:
                     (dataset_name, source_key, fingerprint),
                 )
                 record_level = cur.fetchone()[0]
+                cur.execute(
+                    """SELECT count(*) FROM elta.ecg_split_membership m
+                       JOIN elta.ecg_source_record r ON r.source_record_id=m.source_record_id
+                       JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id
+                       WHERE d.source_name=%s AND r.source_record_key=%s""",
+                    (dataset_name, source_key),
+                )
+                split_rows = cur.fetchone()[0]
         print(json.dumps({"signals": signals, "channels": channels,
                           "annotations": annotations, "provenance": provenance,
-                          "record_level": record_level, "storage_uri": storage_uri}))
+                          "record_level": record_level, "split_rows": split_rows,
+                          "storage_uri": storage_uri}))
         return 0
     except Exception as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)

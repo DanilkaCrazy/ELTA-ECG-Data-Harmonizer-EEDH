@@ -27,7 +27,8 @@ add_library(elta_core STATIC ${ELTA_CORE_SOURCES})
 target_include_directories(elta_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_definitions(elta_core PUBLIC
   ELTA_WFDB_ADAPTER_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/wfdb_adapter.py"
-  ELTA_PERSISTENCE_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/elta_persistence.py")
+  ELTA_PERSISTENCE_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/elta_persistence.py"
+  ELTA_PTBXL_CSV_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/ptbxl_csv_reader.py")
 target_link_libraries(elta_core PUBLIC Qt6::Widgets Qt6::Concurrent)
 
 qt_add_executable(elta WIN32 "${CMAKE_CURRENT_SOURCE_DIR}/src/app/main.cpp")
@@ -45,6 +46,10 @@ if(ELTA_TEST_SOURCES)
   set(CHAPMAN_RECORD "${CMAKE_BINARY_DIR}/data/chapman/physionet.org/files/ecg-arrhythmia/1.0.0/WFDBRecords/01/010/JS00001")
   if(EXISTS "${CHAPMAN_RECORD}.hea")
     target_compile_definitions(elta_tests PRIVATE ELTA_CHAPMAN_RECORD="${CHAPMAN_RECORD}")
+  endif()
+  set(PTBXL_ROOT "${CMAKE_BINARY_DIR}/data/ptbxl/physionet.org/files/ptb-xl/1.0.3")
+  if(EXISTS "${PTBXL_ROOT}/ptbxl_database.csv")
+    target_compile_definitions(elta_tests PRIVATE ELTA_PTBXL_ROOT="${PTBXL_ROOT}")
   endif()
   target_link_libraries(elta_tests PRIVATE elta_core Qt6::Test)
   qt_add_resources(elta_tests res_test PREFIX / FILES theme.qss theme_light.qss theme_dark.qss)

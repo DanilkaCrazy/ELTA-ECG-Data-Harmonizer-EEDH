@@ -15,6 +15,7 @@ struct PersistenceCounts {
     int provenanceCount = 0;
     QString storageUri;
     int recordLevelAnnotations = 0;
+    int splitRows = 0;
 };
 
 class EltaPersistence

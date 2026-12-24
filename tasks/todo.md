@@ -45,6 +45,15 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Транзакционность через psycopg `with connect()`; идемпотентность по import_fingerprint + детерминированные ID аннотаций/provenance
 - [x] Интеграционный тест против реальной PostgreSQL 15 (локальный кластер, env PG*)
 
+## Checkpoint: PTB-XL 1.0.3 (2026-12-24)
+- [x] PtbxlMetadataReader (CSV validation: 21 799 записей, 0 дублей ecg_id; scp_codes; scp_statements)
+- [x] PtbxlAdapter: WFDB hr/lr + CSV, source_record_key = ecg_id, subject_key = patient_id
+- [x] SCP-коды: RECORD-аннотации, source_value, статус UNKNOWN при 0 и UNMAPPED для положительных; diagnostic_class/subclass/category в source_payload
+- [x] Split persistence: исходный strat_fold 1–10, TRAIN/VALIDATION/TEST, несколько записей одного пациента в одном fold разрешены (триггер согласованности)
+- [x] 500 Hz и 100 Hz — самостоятельные представления с разными fingerprint
+- [x] PostgreSQL: 2 записи пациента 11031, fold 8, 12 каналов каждая; UNKNOWN/UNMAPPED статусы
+- [x] Регрессия: 25 наборов тестов, 0 failures
+
 ## Checkpoint: Chapman WFDB (PhysioNet 1.0.0) (2026-12-18)
 - [x] Выбран полный PhysioNet-релиз 1.0.0 (45 152 записей) — расширяем WFDBAdapter, а не CSVAdapter
 - [x] Реальная запись JS00001: .hea/.mat, fs 500, 12 отведений I..V6, gain 1000/mV

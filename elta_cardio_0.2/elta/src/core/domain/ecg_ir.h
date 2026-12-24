@@ -8,7 +8,7 @@ enum class SampleRepresentation { RawDigitalInt16, PhysicalFloat32 };
 enum class SignalOrigin { Source, Derived, Reconstructed };
 enum class ChannelProvenance { Measured, Derived, Reconstructed };
 enum class AnnotationLevel { Record, Rhythm, Beat, Waveform, Event, Quality };
-enum class MappingStatus { Mapped, Review, Unmapped, Conflict };
+enum class MappingStatus { Mapped, Review, Unmapped, UnknownStatus, Conflict };
 
 // Единственный источник идентичности набора данных для fingerprint и PostgreSQL.
 QUuid deterministicDatasetUuid(const QString& datasetName, const QString& datasetVersion = "1.0.0");
@@ -91,6 +91,8 @@ struct EcgAnnotation {
     QString sourceFile;
     QString auxNote;
     int ordinal = 0;
+    std::optional<double> sourceValue;
+    QJsonObject sourcePayload;
 };
 
 struct EcgProcessingRun {
@@ -128,4 +130,6 @@ struct EcgIrRecord {
     std::vector<EcgProcessingRun> processingRuns;
     QJsonObject sourceManifest;
     QStringList comments;
+    std::optional<DatasetSplit> split;
+    std::optional<SplitMembership> membership;
 };
