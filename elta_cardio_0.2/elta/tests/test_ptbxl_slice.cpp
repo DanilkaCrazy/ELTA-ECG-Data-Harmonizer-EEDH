@@ -4,6 +4,7 @@
 #include <QDataStream>
 #include <cmath>
 #include "adapters/ptbxl/ptbxl_adapter.h"
+#include "adapters/wfdb/wfdb_adapter.h"
 #include "adapters/postgres/elta_persistence.h"
 #include "storage/hdf5/hdf5_contract.h"
 
@@ -96,7 +97,143 @@ private slots:
             QCOMPARE(counts.channels, 12);
             QCOMPARE(counts.splitRows, 1);
             QVERIFY(counts.recordLevelAnnotations >= 1);
+            QCOMPARE(counts.subjectKey, QString("11031"));
+            QCOMPARE(counts.splitName, QString("PTB-XL-official"));
+            QCOMPARE(counts.splitSubjectKey, QString("11031"));
+            QCOMPARE(counts.splitFold, 8);
+            QCOMPARE(counts.splitPartition, QString("TRAIN"));
         }
+#endif
+    }
+
+    void test_hdf5_roundtrip_of_real_hr_signal()
+    {
+#if !defined(ELTA_PTBXL_ROOT)
+        QSKIP("PTB-XL 1.0.3 not available");
+#else
+        PtbxlAdapter adapter;
+        QString error;
+        const auto ir = adapter.buildRecord(QStringLiteral(ELTA_PTBXL_ROOT), 1, "hr", 0, 5000, &error);
+        QVERIFY2(!ir.signalList.empty(), qPrintable(error));
+        const auto& sig = ir.signalList[0];
+        QCOMPARE(sig.sampleCount, 5000);
+
+        WfdbAdapter wfdb;
+        SignalBlock block;
+        QVERIFY2(wfdb.readSignalBlock(QStringLiteral(ELTA_PTBXL_ROOT) +
+                                      QStringLiteral("/records500/00000/00001_hr"), 0, 5000, &block, &error),
+                 qPrintable(error));
+        QTemporaryDir dir;
+        const QString raw = dir.path() + "/samples.bin";
+        QFile rawFile(raw);
+        QVERIFY(rawFile.open(QIODevice::WriteOnly));
+        QDataStream ds(&rawFile);
+        ds.setByteOrder(QDataStream::LittleEndian);
+        ds.setFloatingPointPrecision(QDataStream::SinglePrecision);
+        for (float v : block.values) ds << v;
+        rawFile.close();
+
+        Hdf5Descriptor h5;
+        h5.recordKey = ir.ref.sourceRecordKey;
+        h5.dataPath = raw;
+        h5.channelCount = sig.channelCount;
+        h5.sampleCount = sig.sampleCount;
+        h5.nativeFs = sig.nativeFs;
+        h5.adapterVersion = ir.ref.adapterVersion;
+        for (const auto& ch : ir.channels) {
+            h5.leadNames << ch.canonicalLead;
+            h5.units << ch.unit;
+            h5.gains << ch.gain.value_or(0.0);
+            h5.adcZero << ch.adcZero.value_or(0.0);
+            h5.availability << ch.available;
+        }
+        const QString descriptor = dir.path() + "/h5.json";
+        QFile dj(descriptor);
+        QVERIFY(dj.open(QIODevice::WriteOnly));
+        dj.write(QJsonDocument(h5.toJson()).toJson());
+        dj.close();
+        const QString h5Path = dir.path() + "/00001_hr.h5";
+        QProcess writer;
+        writer.start("python", {QString(ELTA_TEST_SOURCE_DIR) + "/python/hdf5_writer.py", descriptor, h5Path});
+        QVERIFY(writer.waitForFinished(30000));
+        QCOMPARE(writer.exitCode(), 0);
+
+        const QString back = dir.path() + "/back.bin";
+        const QString metaPath = dir.path() + "/meta.json";
+        QProcess reader;
+        reader.start("python", {QString(ELTA_TEST_SOURCE_DIR) + "/python/hdf5_reader.py", h5Path, back, metaPath});
+        QVERIFY(reader.waitForFinished(30000));
+        QCOMPARE(reader.exitCode(), 0);
+
+        QFile mf(metaPath);
+        QVERIFY(mf.open(QIODevice::ReadOnly));
+        const QJsonObject meta = QJsonDocument::fromJson(mf.readAll()).object();
+        QCOMPARE(meta.value("shape").toArray().size(), 2);
+        QCOMPARE(meta.value("shape").toArray()[0].toInt(), 12);
+        QCOMPARE(meta.value("shape").toArray()[1].toInt(), 5000);
+        QCOMPARE(meta.value("axis_order").toString(), QString("channel,sample"));
+        QCOMPARE(meta.value("sample_representation").toString(), QString("PHYSICAL_FLOAT32"));
+        QCOMPARE(meta.value("sampling_rate_hz").toDouble(), 500.0);
+        QCOMPARE(meta.value("lead_names").toArray().size(), 12);
+        QCOMPARE(meta.value("lead_names").toArray()[0].toString(), QString("I"));
+        QCOMPARE(meta.value("lead_names").toArray()[11].toString(), QString("V6"));
+        QCOMPARE(meta.value("units").toArray()[0].toString(), QString("mV"));
+        QCOMPARE(meta.value("gain").toArray()[0].toDouble(), 1000.0);
+
+        QFile backFile(back);
+        QVERIFY(backFile.open(QIODevice::ReadOnly));
+        QDataStream in(&backFile);
+        in.setByteOrder(QDataStream::LittleEndian);
+        in.setFloatingPointPrecision(QDataStream::SinglePrecision);
+        QVERIFY(block.values.size() == 12 * 5000);
+        for (int i = 0; i < 500; ++i) {
+            float actual = 0.0f;
+            in >> actual;
+            QVERIFY(std::abs(actual - block.values[i]) < 1e-6f);
+        }
+#endif
+    }
+
+    void test_fresh_reimport_is_idempotent_and_split_consistent()
+    {
+#if !defined(ELTA_PTBXL_ROOT)
+        QSKIP("PTB-XL 1.0.3 not available");
+#else
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        PtbxlAdapter adapter;
+        EltaPersistence persistence;
+        QString error;
+        QVERIFY2(persistence.clean("PTB-XL", &error), qPrintable(error));
+        PersistenceOptions options;
+        options.datasetName = "PTB-XL";
+        options.datasetVersion = "1.0.3";
+
+        const auto first = adapter.buildRecord(QStringLiteral(ELTA_PTBXL_ROOT), 12, "hr", 0, 5000, &error);
+        QVERIFY2(!first.signalList.empty(), qPrintable(error));
+        QVERIFY2(persistence.importRecord(first, options, "signals/ptbxl/12.h5", &error), qPrintable(error));
+        // Свежий вызов адаптера создаёт новые QUUID в ECG-IR; БД не должна
+        // дублировать signal, provenance или membership.
+        const auto again = adapter.buildRecord(QStringLiteral(ELTA_PTBXL_ROOT), 12, "hr", 0, 5000, &error);
+        QVERIFY2(!again.signalList.empty(), qPrintable(error));
+        QVERIFY(first.signalList[0].signalId != again.signalList[0].signalId);
+        QVERIFY2(persistence.importRecord(again, options, "signals/ptbxl/12.h5", &error), qPrintable(error));
+
+        PersistenceCounts counts;
+        QVERIFY2(persistence.verify("PTB-XL", "12", first.signalList[0].importFingerprint, &counts, &error),
+                 qPrintable(error));
+        QCOMPARE(counts.signalCount, 1);
+        QCOMPARE(counts.provenanceCount, 1);
+        QCOMPARE(counts.splitRows, 1);
+        QCOMPARE(counts.splitFold, 8);
+
+        // Противоречивый fold того же пациента отклоняется триггером, транзакция откатывается.
+        auto conflict = adapter.buildRecord(QStringLiteral(ELTA_PTBXL_ROOT), 200, "hr", 0, 5000, &error);
+        QVERIFY2(!conflict.signalList.empty(), qPrintable(error));
+        conflict.ref.sourceRecordKey = "99999";
+        conflict.membership->fold = 7;
+        conflict.membership->partition = "TRAIN";
+        QVERIFY(!persistence.importRecord(conflict, options, "signals/ptbxl/conflict.h5", &error));
+        QVERIFY(error.contains("conflicting folds"));
 #endif
     }
 };

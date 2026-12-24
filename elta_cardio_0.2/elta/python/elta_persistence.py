@@ -235,9 +235,33 @@ def verify(dataset_name: str, source_key: str, fingerprint_hex: str) -> int:
                     (dataset_name, source_key),
                 )
                 split_rows = cur.fetchone()[0]
+                cur.execute(
+                    """SELECT r.subject_key FROM elta.ecg_source_record r
+                       JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id
+                       WHERE d.source_name=%s AND r.source_record_key=%s""",
+                    (dataset_name, source_key),
+                )
+                row = cur.fetchone()
+                subject_key = row[0] if row else None
+                cur.execute(
+                    """SELECT sp.split_name, m.subject_key, m.fold_number, m.partition_name
+                       FROM elta.ecg_split_membership m
+                       JOIN elta.ecg_dataset_split sp ON sp.split_id=m.split_id
+                       JOIN elta.ecg_source_record r ON r.source_record_id=m.source_record_id
+                       JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id
+                       WHERE d.source_name=%s AND r.source_record_key=%s
+                       LIMIT 1""",
+                    (dataset_name, source_key),
+                )
+                row = cur.fetchone()
+                split_info = {
+                    "name": row[0], "subject_key": row[1],
+                    "fold": row[2], "partition": row[3],
+                } if row else {}
         print(json.dumps({"signals": signals, "channels": channels,
                           "annotations": annotations, "provenance": provenance,
                           "record_level": record_level, "split_rows": split_rows,
+                          "subject_key": subject_key, "split": split_info,
                           "storage_uri": storage_uri}))
         return 0
     except Exception as exc:
@@ -274,6 +298,17 @@ def clean(dataset_name: str) -> int:
                     """DELETE FROM elta.ecg_signal WHERE source_record_id IN (
                          SELECT r.source_record_id FROM elta.ecg_source_record r
                          JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id WHERE d.source_name=%s)""",
+                    (dataset_name,),
+                )
+                cur.execute(
+                    """DELETE FROM elta.ecg_split_membership WHERE source_record_id IN (
+                         SELECT r.source_record_id FROM elta.ecg_source_record r
+                         JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id WHERE d.source_name=%s)""",
+                    (dataset_name,),
+                )
+                cur.execute(
+                    """DELETE FROM elta.ecg_dataset_split WHERE dataset_id IN (
+                         SELECT dataset_id FROM elta.ecg_dataset WHERE source_name=%s)""",
                     (dataset_name,),
                 )
                 cur.execute(

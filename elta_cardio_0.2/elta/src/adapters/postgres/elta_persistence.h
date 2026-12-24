@@ -16,6 +16,11 @@ struct PersistenceCounts {
     QString storageUri;
     int recordLevelAnnotations = 0;
     int splitRows = 0;
+    QString subjectKey;
+    QString splitName;
+    QString splitSubjectKey;
+    int splitFold = 0;
+    QString splitPartition;
 };
 
 class EltaPersistence

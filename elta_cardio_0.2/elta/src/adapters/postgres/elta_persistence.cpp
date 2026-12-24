@@ -19,6 +19,13 @@ QUuid deterministicUuid(const QString& name)
     return QUuid::fromRfc4122(bytes);
 }
 
+QString adapterIdFromVersion(const QString& version)
+{
+    if (version.startsWith("wfdb-python", Qt::CaseInsensitive)) return "WFDBAdapter";
+    const int dash = version.lastIndexOf('-');
+    return dash > 0 ? version.left(dash) : version;
+}
+
 bool runPersistence(const QString& script, const QStringList& args, QString* error, QByteArray* stdoutData = nullptr)
 {
     QProcess process;
@@ -48,14 +55,22 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
     o["source_record_id"] = deterministicUuid(
         options.datasetName + "|" + options.datasetVersion + "|" + record.ref.sourceRecordKey + "|" + record.ref.adapterVersion)
         .toString(QUuid::WithoutBraces);
-    o["signal_id"] = signal.signalId.toString(QUuid::WithoutBraces);
+    const QString adapterId = adapterIdFromVersion(record.ref.adapterVersion);
+    // signal_id детерминирован по fingerprint: повторный импорт свежего ECG-IR
+    // не создаёт дубликат provenance и не оставляет «осиротевших» записей.
+    o["signal_id"] = deterministicUuid(
+        options.datasetName + "|" + options.datasetVersion + "|" +
+        record.ref.sourceRecordKey + "|" + record.ref.adapterVersion + "|" +
+        signal.importFingerprint.toHex()).toString(QUuid::WithoutBraces);
     o["dataset_name"] = options.datasetName;
     o["dataset_version"] = options.datasetVersion;
-    o["adapter_id"] = "WFDBAdapter";
+    o["adapter_id"] = adapterId;
     o["adapter_version"] = record.ref.adapterVersion;
     o["cdm_profile"] = options.cdmProfile;
     o["source_record_key"] = record.ref.sourceRecordKey;
-    o["subject_key"] = options.subjectKey;
+    o["subject_key"] = options.subjectKey.isEmpty() && record.membership.has_value()
+                           ? record.membership->subjectKey
+                           : options.subjectKey;
     o["source_sha256"] = QString::fromUtf8(record.ref.sourceSha256.toHex());
     o["source_representation"] = toDbString(record.representation);
     o["storage_uri"] = storageUri;
@@ -115,7 +130,7 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
         mb["partition"] = record.membership->partition;
         o["membership"] = mb;
     }
-    o["provenance"] = QJsonObject{{"adapter", "WFDBAdapter"},
+    o["provenance"] = QJsonObject{{"adapter", adapterId},
                                   {"version", record.ref.adapterVersion},
                                   {"source_manifest", record.sourceManifest},
                                   {"comments", QJsonValue(QJsonArray::fromStringList(record.comments))}};
@@ -149,5 +164,11 @@ bool EltaPersistence::verify(const QString& datasetName, const QString& sourceRe
     out->storageUri = o.value("storage_uri").toString();
     out->recordLevelAnnotations = o.value("record_level").toInt();
     out->splitRows = o.value("split_rows").toInt();
+    out->subjectKey = o.value("subject_key").toString();
+    const QJsonObject sp = o.value("split").toObject();
+    out->splitName = sp.value("name").toString();
+    out->splitSubjectKey = sp.value("subject_key").toString();
+    out->splitFold = sp.value("fold").toInt();
+    out->splitPartition = sp.value("partition").toString();
     return true;
 }

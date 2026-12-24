@@ -113,7 +113,9 @@ EcgIrRecord PtbxlAdapter::buildRecord(const QString& datasetRoot, int ecgId, con
     EcgSignal signal;
     signal.sourceRecordId = QUuid::createUuid();
     signal.channelCount = wmeta.channels;
-    signal.sampleCount = count;
+    signal.sampleCount = wmeta.channels > 0
+                             ? qint64(block.values.size()) / wmeta.channels
+                             : 0;
     signal.nativeFs = wmeta.fs;
     signal.sampleRepresentation = SampleRepresentation::PhysicalFloat32;
     signal.origin = SignalOrigin::Source;

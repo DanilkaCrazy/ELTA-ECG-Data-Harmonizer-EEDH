@@ -52,6 +52,8 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Split persistence: исходный strat_fold 1–10, TRAIN/VALIDATION/TEST, несколько записей одного пациента в одном fold разрешены (триггер согласованности)
 - [x] 500 Hz и 100 Hz — самостоятельные представления с разными fingerprint
 - [x] PostgreSQL: 2 записи пациента 11031, fold 8, 12 каналов каждая; UNKNOWN/UNMAPPED статусы
+- [x] Коррекция: детерминированный signal_id по fingerprint (нет дублей provenance при свежем повторном импорте), subject_key из membership, adapter_id из версии адаптера, clean() удаляет split-записи, sampleCount из реального блока
+- [x] HDF5 round-trip реальной `00001_hr`: 12 отведений I..V6, mV, gain 1000, fs 500, 5000 отсчётов
 - [x] Регрессия: 25 наборов тестов, 0 failures
 
 ## Checkpoint: Chapman WFDB (PhysioNet 1.0.0) (2026-12-18)
