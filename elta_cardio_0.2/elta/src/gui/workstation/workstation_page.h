@@ -233,28 +233,44 @@ public:
             }
         });
         reloadPool();
-        for (int i = 0; i < 3 && i < m_records.size(); ++i) addByKey(m_records[i].sourceKey);
+        // При старте не показываем модальные ошибки и не загружаем записи
+        // с отсутствующим HDF5 (например, после очистки временных файлов).
+        for (int i = 0; i < 3 && i < m_summaries.size(); ++i)
+            if (m_summaries[i].storageAvailable) addByKey(m_summaries[i].sourceKey);
     }
 
     void refresh() { reloadPool(); }
     void openPath(const QString& path)
     {
-        const QString key = QFileInfo(path).completeBaseName();
+        const QString key = QFile::exists(path) ? QFileInfo(path).completeBaseName() : path;
         addByKey(key);
     }
 
 private:
     void reloadPool()
     {
-        m_records = m_repo ? m_repo->records() : QVector<EcgRecord>{};
-        m_byKey.clear();
-        for (const auto& r : m_records) m_byKey.insert(r.sourceKey, r);
+        m_summaryByKey.clear();
+        m_summaries = m_repo ? m_repo->summaries() : QVector<RecordSummary>{};
+        for (const auto& d : m_state->derivedSignals) {
+            RecordSummary s;
+            s.sourceKey = d.sourceKey;
+            s.datasetName = d.datasetId;
+            s.channelCount = d.channels.size();
+            s.nativeFs = d.signal.nativeFs;
+            s.sampleCount = d.signal.channels.isEmpty() ? 0 : d.signal.channels.first().size();
+            s.representation = "derived";
+            m_summaries << s;
+        }
+        for (const auto& s : m_summaries) m_summaryByKey.insert(s.sourceKey, s);
         m_pool->clear();
-        for (const auto& r : m_records) {
-            auto* item = new QListWidgetItem(r.sourceKey);
-            item->setData(Qt::UserRole, r.sourceKey);
-            item->setToolTip(QString("%1 · %2 отв. · %3 Гц")
-                             .arg(r.datasetId).arg(r.channels.size()).arg(r.signal.nativeFs, 0, 'f', 0));
+        for (const auto& s : m_summaries) {
+            auto* item = new QListWidgetItem(s.sourceKey);
+            item->setData(Qt::UserRole, s.sourceKey);
+            item->setToolTip(QString("%1 · %2 отв. · %3 Гц · %4%5")
+                             .arg(s.datasetName).arg(s.channelCount)
+                             .arg(s.nativeFs, 0, 'f', 0)
+                             .arg(s.mappingStatus.isEmpty() ? "демо" : s.mappingStatus)
+                             .arg(s.storageAvailable ? "" : " · HDF5 недоступен"));
             m_pool->addItem(item);
         }
         if (!m_tracks.isEmpty()) {
@@ -265,15 +281,22 @@ private:
 
     void addByKey(const QString& key)
     {
-        for (const auto& r : m_records)
-            if (r.sourceKey == key && m_tracks.size() < 6) {
-                m_tracks << r;
-                m_view->setRecords(m_tracks);
-                m_scroll->setRange(0, int(std::max(0.0, r.duration() - m_view->span) * 10));
-                updateInspector(r);
-                updateStatus();
+        if (m_tracks.size() >= 6) return;
+        EcgRecord r;
+        if (m_derived.contains(key)) {
+            r = m_derived.value(key);
+        } else {
+            QString error;
+            if (!m_repo || !m_repo->loadSignal(key, &r, &error)) {
+                QMessageBox::warning(this, "Загрузка записи", error.isEmpty() ? "Не удалось загрузить сигнал" : error);
                 return;
             }
+        }
+        m_tracks << r;
+        m_view->setRecords(m_tracks);
+        m_scroll->setRange(0, int(std::max(0.0, r.duration() - m_view->span) * 10));
+        updateInspector(r);
+        updateStatus();
     }
 
     void applyPoolFilter(int id)
@@ -281,11 +304,11 @@ private:
         const QString text = m_search->text();
         for (int i = 0; i < m_pool->count(); ++i) {
             auto* item = m_pool->item(i);
-            const EcgRecord r = m_byKey.value(item->text());
+            const RecordSummary s = m_summaryByKey.value(item->text());
             bool show = item->text().contains(text, Qt::CaseInsensitive);
-            if (id == 1) show = show && r.channels.size() == 12;
-            if (id == 2) show = show && std::abs(r.signal.nativeFs - 500.0) < 1.0;
-            if (id == 3) show = show && (r.datasetId.contains("MIT", Qt::CaseInsensitive));
+            if (id == 1) show = show && s.channelCount == 12;
+            if (id == 2) show = show && std::abs(s.nativeFs - 500.0) < 1.0;
+            if (id == 3) show = show && (s.datasetName.contains("MIT", Qt::CaseInsensitive));
             item->setHidden(!show);
         }
     }
@@ -333,9 +356,19 @@ private:
         m_state->derivedSignals.insert(derived.sourceKey, derived);
         m_state->processingLog.insert(derived.sourceKey, target);
         m_state->recentTasks.prepend("Обработка: " + source.sourceKey + " → " + QString::number(target) + " Гц");
-        bool known = false;
-        for (const auto& r : m_records) known |= r.sourceKey == derived.sourceKey;
-        if (!known) m_records << derived;
+        m_derived.insert(derived.sourceKey, derived);
+        if (!m_summaryByKey.contains(derived.sourceKey)) {
+            RecordSummary s;
+            s.sourceKey = derived.sourceKey;
+            s.datasetName = derived.datasetId;
+            s.channelCount = derived.channels.size();
+            s.nativeFs = derived.signal.nativeFs;
+            s.sampleCount = derived.signal.channels.isEmpty() ? 0 : derived.signal.channels.first().size();
+            s.representation = "derived";
+            m_summaries << s;
+            m_summaryByKey.insert(s.sourceKey, s);
+            m_pool->addItem(derived.sourceKey);
+        }
         addByKey(derived.sourceKey);
     }
 
@@ -347,16 +380,18 @@ private:
 
     void updateStatus()
     {
-        m_status->setText(QString("Готово · %1 записей · %2 дорожек").arg(m_records.size()).arg(m_tracks.size()));
+        m_status->setText(QString("Готово · %1 записей · %2 дорожек").arg(m_summaries.size()).arg(m_tracks.size()));
         m_tracksTitle->setText(QString("Дорожки: %1").arg(m_tracks.size()));
     }
 
     IRecordRepository* m_repo;
     QSharedPointer<AppState> m_state;
     std::function<void(int)> m_navigate;
-    QHash<QString, EcgRecord> m_byKey;
+    QHash<QString, RecordSummary> m_summaryByKey;
+    QHash<QString, EcgRecord> m_derived;
     QButtonGroup *m_poolFilters, *m_opFilters;
-    QVector<EcgRecord> m_records, m_tracks;
+    QVector<RecordSummary> m_summaries;
+    QVector<EcgRecord> m_tracks;
     QListWidget* m_pool;
     QLineEdit* m_search;
     DropTrackView* m_view;

@@ -45,6 +45,18 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Транзакционность через psycopg `with connect()`; идемпотентность по import_fingerprint + детерминированные ID аннотаций/provenance
 - [x] Интеграционный тест против реальной PostgreSQL 15 (локальный кластер, env PG*)
 
+## Этап 2 — GUI architecture / подключение к реальному контуру (2026-12-25)
+- [x] `ports/ports.h`: `RecordSummary`, `DatasetInfo`, `ImportRequest`, `ImportOutcome`, `IImportService`; `IRecordRepository::summaries/datasets/loadSignal` (без загрузки всех массивов в память)
+- [x] `adapters/postgres/real_record_repository.{h,cpp}` + `python/workspace_catalog.py`: каталог из `elta.*`, сигналы из HDF5, удаление из БД, фильтр по датасету
+- [x] `app/import_service.{h,cpp}`: единый контур адаптер → ECG-IR → HDF5 → PostgreSQL, прогресс и ошибки по записям; `writeSignalToHdf5` вынесен в `storage/hdf5/hdf5_contract`
+- [x] `app/workspace_repository.{h,cpp}`: прокси между `DemoRecordRepository` и `RealRecordRepository`, переключение в верхней панели без пересоздания страниц
+- [x] `MainWindow`: режим «Демо-данные / Реальные данные» с probe PostgreSQL/HDF5 и откатом при недоступности
+- [x] `HomePage`: реальные KPI из каталога, удалены фиктивные 8420/2840/1220 и `D:\Datasets\`
+- [x] `ImportPage`: в интегрированном режиме «Импортировать выбранные» вызывает `IImportService` и обновляет страницы
+- [x] `WorkstationPage`/`Workstation`: пул по `summaries()`, загрузка сигнала через `loadSignal`, восстановление сессии из реального репозитория
+- [x] `SignalProcessingPage`: русский заголовок, `m_skip` и выбор отведений учитываются при ресемплинге, источник из `loadSignal`
+- [x] Регрессия: 26 наборов тестов, 0 failures (включая `WorkspaceServiceTest` и GUI-тест переключения режимов)
+
 ## Этап 1 — Стабилизация данных (2026-12-24)
 - [x] `migrations/004_ecg_annotation_and_split_evolution.sql`: идемпотентный апгрейд существующей БД (source_payload JSONB, CHECK с UNKNOWN по фактическому имени ограничения, снятие legacy UNIQUE (split_id, subject_key), триггер fold)
 - [x] `python/test_migration_upgrade.py`: тест перехода от схемы до 0a6c470 → 004 → 002 в изолированной temporary-схеме; подключён к `elta_tests.exe` и CI `migrations.yml`

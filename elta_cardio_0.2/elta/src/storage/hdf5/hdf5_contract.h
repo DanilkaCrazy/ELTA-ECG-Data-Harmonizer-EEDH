@@ -24,3 +24,9 @@ struct Hdf5Descriptor {
     QString processingHistory = "[]";
     QJsonObject toJson() const;
 };
+
+struct SignalBlock;
+
+// Записывает реальный блок float32 [channels, samples] в HDF5 по контракту.
+bool writeSignalToHdf5(const EcgIrRecord& ir, const SignalBlock& block,
+                       const QString& h5Path, QString* error = nullptr);

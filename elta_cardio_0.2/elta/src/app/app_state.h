@@ -20,7 +20,11 @@ struct Profile {
     double episodeWindow = 10.0;
 };
 
+enum class WorkspaceMode { Demo, Integrated };
+
 struct AppState {
+    WorkspaceMode mode = WorkspaceMode::Demo;
+    QString backendError;
     ScanResult lastScan;
     QVector<ProjectInfo> projects;
     QVector<Profile> profiles;

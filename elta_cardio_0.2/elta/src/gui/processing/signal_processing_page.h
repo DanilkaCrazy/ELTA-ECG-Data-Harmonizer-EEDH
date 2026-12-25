@@ -5,6 +5,7 @@
 #include "ports/ports.h"
 #include "app/app_state.h"
 #include "analysis/signal/resampler.h"
+#include <cmath>
 
 class SignalProcessingPage : public QWidget
 {
@@ -17,7 +18,7 @@ public:
         root->setSpacing(14);
         auto* head = new QHBoxLayout;
         auto* left = new QVBoxLayout;
-        left->addWidget(ui::label("Signal Processing Panel", "title"));
+        left->addWidget(ui::label("Панель обработки сигналов", "title"));
         left->addWidget(ui::label("Неразрушающее преобразование сигналов: создаётся версия, оригинал сохраняется", "muted"));
         head->addLayout(left, 1);
         auto* history = new QPushButton("История версий (" + QString::number(m_state->processingLog.size()) + ")");
@@ -131,17 +132,40 @@ public:
         connect(m_preview, &QPushButton::clicked, this, &SignalProcessingPage::preview);
         connect(m_apply, &QPushButton::clicked, this, [this] {
             if (m_current.signal.channels.isEmpty()) return;
+            const double target = m_target->value();
+            if (m_skip->isChecked() && std::abs(m_current.signal.nativeFs - target) < 1e-6) {
+                QMessageBox::information(this, "Обработка",
+                                         "Частота уже совпадает с целевой; преобразование пропущено.");
+                return;
+            }
+            QStringList selectedLeads;
+            for (auto* c : m_leadChecks) if (c->isChecked()) selectedLeads << c->text();
+            QVector<int> indices;
+            for (int i = 0; i < m_current.channels.size(); ++i)
+                if (selectedLeads.contains(m_current.channels[i].canonicalLead)) indices << i;
             EcgRecord derived = m_current;
             derived.id = QUuid::createUuid();
             derived.sourceKey = m_current.sourceKey + "_resampled";
-            const double target = m_target->value();
-            for (auto& ch : derived.signal.channels)
-                ch = resampleSignal(ch, m_current.signal.nativeFs, target, m_antiAlias->isChecked());
+            QVector<QVector<float>> outChannels;
+            QVector<Channel> outMeta;
+            for (int idx : indices) {
+                if (idx < m_current.signal.channels.size()) {
+                    outChannels << resampleSignal(m_current.signal.channels[idx],
+                                                  m_current.signal.nativeFs, target,
+                                                  m_antiAlias->isChecked());
+                    outMeta << m_current.channels[idx];
+                }
+            }
+            derived.signal.channels = outChannels;
+            derived.channels = outMeta;
             derived.signal.nativeFs = target;
             m_state->derivedSignals.insert(derived.sourceKey, derived);
             m_state->processingLog.insert(derived.sourceKey, target);
-            m_state->recentTasks.prepend("Ресемплинг: " + m_current.sourceKey + " → " + QString::number(target) + " Гц");
-            QMessageBox::information(this, "Обработка", "Создана версия " + derived.sourceKey + ". Оригинал не изменён.");
+            m_state->recentTasks.prepend("Ресемплинг: " + m_current.sourceKey + " → " +
+                                         QString::number(target) + " Гц (" +
+                                         QString::number(outChannels.size()) + " отв.)");
+            QMessageBox::information(this, "Обработка", "Создана версия " + derived.sourceKey +
+                                     ". Оригинал не изменён.");
         });
         reload();
     }
@@ -151,17 +175,34 @@ public:
 private:
     void reload()
     {
-        const auto records = m_repo ? m_repo->records() : QVector<EcgRecord>{};
         m_records->clear();
-        m_available = records;
-        for (const auto& r : records) m_records->addItem(r.sourceKey);
-        if (!records.isEmpty()) updateSource(0);
+        m_summaries.clear();
+        if (m_repo) {
+            m_summaries = m_repo->summaries();
+            for (const auto& s : m_summaries) m_records->addItem(s.sourceKey);
+        }
+        for (auto it = m_state->derivedSignals.cbegin(); it != m_state->derivedSignals.cend(); ++it)
+            m_records->addItem(it.key());
+        if (m_records->count() > 0) updateSource(0);
     }
 
     void updateSource(int index)
     {
         if (index < 0 || index >= m_records->count()) return;
-        m_current = m_available.value(index);
+        const QString key = m_records->itemText(index);
+        if (m_state->derivedSignals.contains(key)) {
+            m_current = m_state->derivedSignals.value(key);
+        } else {
+            m_current = EcgRecord{};
+            m_current.sourceKey = key;
+            if (index < m_summaries.size()) {
+                m_current.datasetId = m_summaries[index].datasetName;
+                m_current.signal.nativeFs = m_summaries[index].nativeFs;
+                m_current.channels.resize(m_summaries[index].channelCount);
+            }
+            QString error;
+            if (m_repo) m_repo->loadSignal(key, &m_current, &error);
+        }
         m_sourceFs->setText(QString::number(m_current.signal.nativeFs, 'f', 0) + " Гц");
         const double preferred = m_state->activeProfile.name.isEmpty() ? 250.0 : m_state->activeProfile.targetFs;
         m_target->setValue(int(std::min(m_current.signal.nativeFs / 2.0, preferred)));
@@ -191,7 +232,7 @@ private:
     QLabel *m_sourceFs, *m_leadInfo;
     QFrame* m_info;
     QSpinBox* m_target;
-    QVector<EcgRecord> m_available;
+    QVector<RecordSummary> m_summaries;
     QCheckBox *m_antiAlias, *m_skip;
     QGridLayout* m_leads;
     QVector<QCheckBox*> m_leadChecks;

@@ -1,10 +1,105 @@
 #pragma once
 #include "domain/types.h"
 
+// Метаданные записи без загрузки массива сигнала в память.
+struct RecordSummary {
+    QString sourceKey;        // ключ GUI: "dataset|record|variant"
+    QString datasetName;
+    QString datasetVersion;
+    QString sourceRecordKey;  // исходный идентификатор записи (ecg_id / record name)
+    QString subjectKey;
+    QString representation;   // "hr" / "lr" / пусто
+    double nativeFs = 0.0;
+    int channelCount = 0;
+    qint64 sampleCount = 0;
+    int annotationCount = 0;
+    int recordLevelAnnotations = 0;
+    int provenanceCount = 0;
+    QString mappingStatus;
+    QString storageUri;
+    bool storageAvailable = true;
+    QString sourceSha256;
+    QString importFingerprint;
+    QString adapterVersion;
+    int splitFold = 0;
+    QString splitPartition;
+    QString splitName;
+};
+
+struct DatasetInfo {
+    QString name;
+    QString version;
+    QString adapterVersion;
+    int records = 0;
+    int signalCount = 0;
+    QString status = "READY";
+};
+
+struct ImportRequest {
+    QString datasetRoot;
+    QString datasetName;
+    QString datasetVersion;
+    QString variant = "hr";
+    QVector<int> ecgIds;
+    QStringList wfdbRecords;
+    qint64 start = 0;
+    qint64 count = 5000;
+};
+
+struct ImportOutcome {
+    int imported = 0;
+    int skipped = 0;
+    int failed = 0;
+    QStringList errors;
+    QStringList importedKeys;
+};
+
+class IImportService {
+public:
+    virtual ~IImportService() = default;
+    virtual bool importBatch(const ImportRequest& request, ImportOutcome* out, QString* error) = 0;
+};
+
 class IRecordRepository {
 public:
     virtual ~IRecordRepository() = default;
     virtual QVector<EcgRecord> records() const = 0;
+    virtual QVector<RecordSummary> summaries() const
+    {
+        QVector<RecordSummary> out;
+        for (const auto& r : records()) {
+            RecordSummary s;
+            s.sourceKey = r.sourceKey;
+            s.datasetName = r.datasetId;
+            s.sourceRecordKey = r.sourceKey;
+            s.nativeFs = r.signal.nativeFs;
+            s.channelCount = r.channels.size();
+            s.sampleCount = r.signal.channels.isEmpty() ? 0 : r.signal.channels.first().size();
+            out << s;
+        }
+        return out;
+    }
+    virtual QVector<DatasetInfo> datasets() const
+    {
+        QHash<QString, DatasetInfo> map;
+        for (const auto& s : summaries()) {
+            auto& d = map[s.datasetName];
+            if (d.name.isEmpty()) d.name = s.datasetName;
+            d.version = s.datasetVersion;
+            d.adapterVersion = s.adapterVersion;
+            ++d.records;
+            ++d.signalCount;
+        }
+        return map.values().toVector();
+    }
+    virtual bool loadSignal(const QString& key, EcgRecord* out, QString* error) const
+    {
+        for (const auto& r : records()) {
+            if (r.sourceKey == key) { *out = r; return true; }
+        }
+        if (error) *error = "Запись не найдена: " + key;
+        return false;
+    }
     virtual bool removeByKey(const QString&) { return false; }
 };
 

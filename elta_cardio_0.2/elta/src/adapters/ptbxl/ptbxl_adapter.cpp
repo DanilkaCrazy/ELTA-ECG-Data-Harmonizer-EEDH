@@ -80,6 +80,7 @@ EcgIrRecord PtbxlAdapter::buildFromMetadata(const QString& datasetRoot, const Pt
     record.ref.adapterVersion = adapterVersion();
     record.representation = SourceRepresentation::NativeDigital;
     record.sourceManifest = manifest;
+    record.sourceSignalPath = signalPath;
     record.comments = wmeta.comments;
 
     EcgSignal signal;

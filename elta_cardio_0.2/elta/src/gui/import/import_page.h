@@ -6,13 +6,20 @@
 #include "ports/ports.h"
 #include "adapters/scan/scanner.h"
 #include "app/app_state.h"
+#include "app/import_service.h"
+#include <QSet>
+#include <algorithm>
 
 class ImportPage : public QWidget
 {
 public:
     ImportPage(IRecordRepository* repo, QSharedPointer<AppState> state,
-               std::function<void(const QString&)> openRecord, QWidget* parent = nullptr)
-        : QWidget(parent), m_repo(repo), m_state(std::move(state)), m_openRecord(std::move(openRecord))
+               std::function<void(const QString&)> openRecord,
+               IImportService* importService = nullptr,
+               std::function<void()> onImportFinished = {}, QWidget* parent = nullptr)
+        : QWidget(parent), m_repo(repo), m_state(std::move(state)),
+          m_openRecord(std::move(openRecord)), m_importService(importService),
+          m_onImportFinished(std::move(onImportFinished))
     {
         auto* root = new QVBoxLayout(this);
         root->setContentsMargins(24, 20, 24, 20);
@@ -106,14 +113,19 @@ public:
         m_import = ui::primary("Импортировать выбранные записи");
         m_import->setEnabled(false);
         connect(m_import, &QPushButton::clicked, this, [this] {
+            if (m_state->mode == WorkspaceMode::Integrated && m_importService) {
+                startRealImport();
+                return;
+            }
             int n = 0;
             for (int r = 0; r < m_table->rowCount(); ++r)
                 if (m_table->item(r, 0)->checkState() == Qt::Checked) {
                     m_state->importedKeys << m_table->item(r, 1)->text();
                     ++n;
                 }
-            m_state->recentTasks.prepend("Импортировано записей: " + QString::number(n));
-            m_status->setText("Импортировано записей: " + QString::number(n));
+            m_state->recentTasks.prepend("Демо: отмечено записей: " + QString::number(n));
+            m_status->setText("Демо-режим: отмечено записей: " + QString::number(n) +
+                              ". Для реального импорта переключите «Реальные данные» в верхней панели.");
         });
         footer->addWidget(m_import);
         root->addLayout(footer);
@@ -142,7 +154,82 @@ public:
     void refresh()
     {
         m_path->setText(m_state->rootPath);
+        m_delete->setEnabled(m_state->mode == WorkspaceMode::Demo);
+        m_delete->setToolTip(m_state->mode == WorkspaceMode::Demo
+                                 ? "Удалить выбранные из демо-проекта"
+                                 : "Удаление импортированных записей доступно в рабочей станции");
+        if (m_state->mode == WorkspaceMode::Integrated) {
+            m_status->setText("Интегрированный режим: выберите корневую папку датасета "
+                              "и нажмите «Импортировать выбранные записи» (ECG-IR → HDF5 → PostgreSQL).");
+        }
         if (!m_state->lastScan.groups.isEmpty()) showResult(m_state->lastScan);
+    }
+
+private:
+    void startRealImport()
+    {
+        QString root = m_path->text().trimmed();
+        if (root.isEmpty()) root = m_state->rootPath;
+        if (root.isEmpty() || !QDir(root).exists()) {
+            QMessageBox::warning(this, "Импорт", "Укажите существующую корневую папку датасета");
+            return;
+        }
+        m_state->rootPath = root;
+        ImportRequest request;
+        request.datasetRoot = root;
+        request.start = 0;
+        request.count = 5000;
+        QSet<int> ecgIds;
+        QStringList wfdbPaths;
+        for (int r = 0; r < m_table->rowCount(); ++r) {
+            if (!m_table->item(r, 0) || m_table->item(r, 0)->checkState() != Qt::Checked) continue;
+            const QStringList files = m_table->item(r, 1)->data(Qt::UserRole).toStringList();
+            for (const auto& f : files) {
+                if (f.endsWith(".hea", Qt::CaseInsensitive)) {
+                    const QString base = QFileInfo(f).completeBaseName();
+                    const QString digits = base.left(base.indexOf('_') > 0 ? base.indexOf('_') : base.size());
+                    bool ok = false;
+                    const int id = digits.toInt(&ok);
+                    if (ok) ecgIds.insert(id);
+                    wfdbPaths << f.left(f.size() - 4);
+                }
+            }
+        }
+        const bool ptbxl = QFile::exists(root + "/ptbxl_database.csv");
+        if (ptbxl) {
+            request.datasetName = "PTB-XL";
+            request.datasetVersion = "1.0.3";
+            request.variant = "hr";
+            request.ecgIds = ecgIds.values().toVector();
+            std::sort(request.ecgIds.begin(), request.ecgIds.end());
+        } else {
+            request.datasetName = QDir(root).dirName();
+            request.datasetVersion = "1.0.0";
+            request.wfdbRecords = wfdbPaths;
+        }
+        if (request.ecgIds.isEmpty() && request.wfdbRecords.isEmpty()) {
+            QMessageBox::warning(this, "Импорт", "Не отмечено ни одной записи для импорта");
+            return;
+        }
+        if (auto* service = dynamic_cast<ImportService*>(m_importService)) {
+            connect(service, &ImportService::progress, this,
+                    [this](int done, int total, const QString& msg) {
+                        m_status->setText(QString("Импорт %1/%2: %3").arg(done).arg(total).arg(msg));
+                        QCoreApplication::processEvents();
+                    }, Qt::UniqueConnection);
+        }
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        ImportOutcome outcome;
+        QString error;
+        const bool ok = m_importService->importBatch(request, &outcome, &error);
+        QApplication::restoreOverrideCursor();
+        m_state->recentTasks.prepend(QString("Импорт %1: %2 записей, ошибок %3")
+                                         .arg(request.datasetName).arg(outcome.imported).arg(outcome.failed));
+        m_status->setText(ok ? QString("Импортировано в PostgreSQL/HDF5: %1 записей").arg(outcome.imported)
+                             : QString("Импорт завершён с ошибками: %1").arg(error));
+        if (outcome.failed > 0)
+            QMessageBox::warning(this, "Импорт", outcome.errors.mid(0, 5).join("\n"));
+        if (m_onImportFinished) m_onImportFinished();
     }
 
 private:
@@ -216,6 +303,8 @@ private:
     IRecordRepository* m_repo;
     QSharedPointer<AppState> m_state;
     std::function<void(const QString&)> m_openRecord;
+    IImportService* m_importService;
+    std::function<void()> m_onImportFinished;
     QLineEdit* m_path;
     QPushButton* m_scan;
     QPushButton *m_import, *m_delete;

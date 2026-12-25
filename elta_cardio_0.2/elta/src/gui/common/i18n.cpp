@@ -43,7 +43,7 @@ I18n::I18n()
         {"В выбранной записи", "In selected record"}, {"Выбранным записям", "Selected records"},
         {"Всему проекту", "Whole project"}, {"Применить обработку", "Apply Processing"},
         {"Удалить запись", "Delete Record"}, {"Готово · %1 записей · %2 дорожек", "Ready · %1 records · %2 tracks"},
-        {"Signal Processing Panel", "Signal Processing Panel"},
+        {"Панель обработки сигналов", "Signal Processing Panel"},
         {"Неразрушающее преобразование сигналов: создаётся версия, оригинал сохраняется", "Non-destructive signal transforms: a new version is created, the original is kept"},
         {"История версий (%1)", "Version History (%1)"}, {"Преобразование частоты", "Frequency Conversion"},
         {"Запись", "Record"}, {"Исходная частота", "Source rate"}, {"Целевая частота (Гц)", "Target rate (Hz)"},

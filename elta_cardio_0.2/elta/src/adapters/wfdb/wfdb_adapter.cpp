@@ -132,6 +132,7 @@ EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qin
     record.ref.datasetId = deterministicDatasetUuid(datasetName);
     record.ref.sourceRecordKey = meta.recordName;
     record.comments = meta.comments;
+    record.sourceSignalPath = recordPath;
     record.ref.adapterVersion = adapterVersion();
     record.representation = SourceRepresentation::NativeDigital;
 

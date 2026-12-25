@@ -57,10 +57,9 @@ public:
         auto* projects = new QHBoxLayout;
         projects->setSpacing(12);
         if (m_state->projects.isEmpty()) {
-            m_state->projects << ProjectInfo{"ЭЛТА-Кардио", "Основной проект классификации ЭКГ", 8420, true}
-                              << ProjectInfo{"Ритм-Скрининг 2026", "Детекция фибрилляции предсердий (AF / VT)", 2840, false}
-                              << ProjectInfo{"Реконструкция V1–V6", "Оценка отсутствующих отведений из II и V1", 1220, false};
+            m_state->projects << ProjectInfo{"ЭЛТА-Кардио", "Исследовательский проект по ЭКГ", 0, true};
         }
+        const int summaryCount = m_repo ? m_repo->summaries().size() : 0;
         for (int i = 0; i < m_state->projects.size(); ++i) {
             const auto& project = m_state->projects[i];
             auto* c = ui::card();
@@ -69,7 +68,8 @@ public:
             titleRow->addStretch();
             if (project.active) titleRow->addWidget(ui::badge("Активный", "successBadge"));
             ui::cardLayout(c)->addLayout(titleRow);
-            ui::cardLayout(c)->addWidget(ui::label(project.description + "\nЗаписей: " + QString::number(project.records), "muted"));
+            ui::cardLayout(c)->addWidget(ui::label(project.description + "\nЗаписей в хранилище: " +
+                                                   QString::number(summaryCount), "muted"));
             auto* actions = new QHBoxLayout;
             auto* open = new QPushButton("Открыть проект");
             auto* station = new QPushButton("Workstation");
@@ -99,22 +99,30 @@ public:
 
     void refresh()
     {
-        const auto records = m_repo ? m_repo->records() : QVector<EcgRecord>{};
+        const auto summaries = m_repo ? m_repo->summaries() : QVector<RecordSummary>{};
+        const auto datasets = m_repo ? m_repo->datasets() : QVector<DatasetInfo>{};
+        const bool integrated = m_state->mode == WorkspaceMode::Integrated;
         m_kpis[0]->setText(QString::number(m_state->projects.size()));
-        m_kpis[1]->setText(QString::number(records.size()));
-        QSet<QString> datasets;
-        for (const auto& r : records) datasets << r.datasetId;
+        m_kpis[1]->setText(QString::number(summaries.size()));
         m_kpis[2]->setText(QString::number(datasets.size()));
         int issues = 0;
-        if (m_qc) for (const auto& r : m_qc->reports()) issues += r.overallStatus != "PASS" ? 1 : 0;
+        if (integrated) {
+            for (const auto& s : summaries)
+                issues += (s.mappingStatus == "UNMAPPED" || s.mappingStatus == "CONFLICT" ||
+                           s.mappingStatus == "REVIEW") ? 1 : 0;
+        } else if (m_qc) {
+            for (const auto& r : m_qc->reports()) issues += r.overallStatus != "PASS" ? 1 : 0;
+        }
         m_kpis[3]->setText(QString::number(issues));
 
         m_datasets->setRowCount(datasets.size());
-        int row = 0;
-        for (auto it = datasets.cbegin(); it != datasets.cend(); ++it, ++row) {
-            int count = 0;
-            for (const auto& r : records) count += r.datasetId == *it ? 1 : 0;
-            ui::setRow(m_datasets, row, {*it, "D:\\Datasets\\" + *it, QString::number(count), "Доступен"});
+        for (int row = 0; row < datasets.size(); ++row) {
+            const auto& d = datasets[row];
+            QString uri = "demo://" + d.name;
+            for (const auto& s : summaries)
+                if (s.datasetName == d.name && !s.storageUri.isEmpty()) { uri = s.storageUri; break; }
+            ui::setRow(m_datasets, row, {d.name, uri, QString::number(d.signalCount),
+                                         integrated ? "Импортирован" : "Демо"});
         }
         m_tasks->clear();
         if (m_state->recentTasks.isEmpty())

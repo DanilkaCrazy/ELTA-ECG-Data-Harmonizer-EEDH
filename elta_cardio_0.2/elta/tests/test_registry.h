@@ -26,3 +26,4 @@ QObject* createMitbihSliceTest();
 QObject* createPostgresSliceTest();
 QObject* createChapmanSliceTest();
 QObject* createPtbxlSliceTest();
+QObject* createWorkspaceServiceTest();

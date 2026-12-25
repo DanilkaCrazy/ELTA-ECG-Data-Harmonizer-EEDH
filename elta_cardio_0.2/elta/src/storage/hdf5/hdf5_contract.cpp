@@ -1,5 +1,11 @@
 #include "storage/hdf5/hdf5_contract.h"
+#include "adapters/wfdb/wfdb_adapter.h"
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QProcess>
+#include <QTemporaryDir>
+#include <QDataStream>
+#include <QFile>
 
 QJsonObject Hdf5Descriptor::toJson() const
 {
@@ -37,4 +43,61 @@ QJsonObject Hdf5Descriptor::toJson() const
     prov["processing_history"] = processingHistory;
     root["provenance"] = prov;
     return root;
+}
+
+bool writeSignalToHdf5(const EcgIrRecord& ir, const SignalBlock& block,
+                       const QString& h5Path, QString* error)
+{
+    if (ir.signalList.empty()) { if (error) *error = "ECG-IR не содержит сигнала"; return false; }
+    const auto& sig = ir.signalList.front();
+    const qint64 channels = sig.channelCount;
+    if (channels <= 0 || sig.sampleCount <= 0 || block.values.size() != channels * sig.sampleCount) {
+        if (error) *error = "Несовпадение формы блока отсчётов и ECG-IR";
+        return false;
+    }
+    QTemporaryDir dir;
+    if (!dir.isValid()) { if (error) *error = "Нет временного каталога"; return false; }
+    const QString raw = dir.path() + "/signal.bin";
+    QFile rf(raw);
+    if (!rf.open(QIODevice::WriteOnly)) { if (error) *error = "Не удалось записать блок отсчётов"; return false; }
+    QDataStream ds(&rf);
+    ds.setByteOrder(QDataStream::LittleEndian);
+    ds.setFloatingPointPrecision(QDataStream::SinglePrecision);
+    for (float v : block.values) ds << v;
+    rf.close();
+
+    Hdf5Descriptor d;
+    d.recordKey = ir.ref.sourceRecordKey;
+    d.storageUri = h5Path;
+    d.dataPath = raw;
+    d.channelCount = int(channels);
+    d.sampleCount = sig.sampleCount;
+    d.nativeFs = sig.nativeFs;
+    d.sourceDataset = ir.ref.datasetId.toString(QUuid::WithoutBraces);
+    d.adapterVersion = ir.ref.adapterVersion;
+    for (const auto& ch : ir.channels) {
+        d.leadNames << ch.canonicalLead;
+        d.units << ch.unit;
+        d.gains << ch.gain.value_or(0.0);
+        d.adcZero << ch.adcZero.value_or(0.0);
+        d.availability << ch.available;
+    }
+    const QString descriptor = dir.path() + "/hdf5.json";
+    QFile dj(descriptor);
+    if (!dj.open(QIODevice::WriteOnly)) { if (error) *error = "Не удалось записать дескриптор HDF5"; return false; }
+    dj.write(QJsonDocument(d.toJson()).toJson());
+    dj.close();
+
+    QProcess writer;
+    writer.start("python", {QStringLiteral(ELTA_HDF5_WRITER_SCRIPT), descriptor, h5Path});
+    if (!writer.waitForFinished(60000)) {
+        writer.kill(); writer.waitForFinished(1000);
+        if (error) *error = "Таймаут записи HDF5";
+        return false;
+    }
+    if (writer.exitCode() != 0) {
+        if (error) *error = QString::fromUtf8(writer.readAllStandardError()).trimmed();
+        return false;
+    }
+    return true;
 }

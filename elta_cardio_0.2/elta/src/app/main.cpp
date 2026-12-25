@@ -14,6 +14,8 @@ int main(int argc, char** argv)
         cliSettings.setValue("language", args.at(li + 1) == "en" ? 1 : 0);
     if (args.contains("--theme-dark")) cliSettings.setValue("theme", true);
     if (args.contains("--theme-light")) cliSettings.setValue("theme", false);
+    if (const int mi = args.indexOf("--mode"); mi >= 0 && mi + 1 < args.size())
+        cliSettings.setValue("workspaceMode", args.at(mi + 1) == "integrated" ? 1 : 0);
     const int idx = args.indexOf("--screenshot");
     if (idx >= 0 && idx + 2 < args.size()) {
         const QString path = args.at(idx + 1);

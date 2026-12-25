@@ -180,13 +180,17 @@ public:
         if (repository) {
             const auto all = repository->records();
             for (const auto& key : o.value("records").toArray()) {
-                for (const auto& r : all)
-                    if (r.sourceKey == key.toString() && view->records.size() < 6) {
-                        view->records << r;
-                        view->verticalScales << 1.0;
-                        pool->addItem(r.sourceKey);
-                        break;
-                    }
+                EcgRecord loaded;
+                bool found = repository->loadSignal(key.toString(), &loaded, nullptr);
+                if (!found) {
+                    for (const auto& r : all)
+                        if (r.sourceKey == key.toString()) { loaded = r; found = true; break; }
+                }
+                if (found && view->records.size() < 6) {
+                    view->records << loaded;
+                    view->verticalScales << 1.0;
+                    pool->addItem(loaded.sourceKey);
+                }
             }
         }
         view->update();

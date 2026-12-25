@@ -129,6 +129,7 @@ struct EcgIrRecord {
     std::vector<EcgAnnotation> annotations;
     std::vector<EcgProcessingRun> processingRuns;
     QJsonObject sourceManifest;
+    QString sourceSignalPath;   // путь к исходному сигналу (без расширения WFDB)
     QStringList comments;
     std::optional<DatasetSplit> split;
     std::optional<SplitMembership> membership;

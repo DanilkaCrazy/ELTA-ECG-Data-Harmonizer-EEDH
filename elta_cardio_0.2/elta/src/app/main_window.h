@@ -1,6 +1,9 @@
 #pragma once
 #include <QtWidgets>
 #include "adapters/demo/demo_provider.h"
+#include "adapters/postgres/real_record_repository.h"
+#include "app/import_service.h"
+#include "app/workspace_repository.h"
 #include "adapters/storage/json_store.h"
 #include "adapters/models/model_runners.h"
 #include "analysis/metrics/evaluation_engine.h"
@@ -20,7 +23,9 @@
 class MainWindow : public QMainWindow
 {
 public:
-    MainWindow() : m_state(QSharedPointer<AppState>::create())
+    MainWindow()
+        : m_state(QSharedPointer<AppState>::create()),
+          m_workspaceRepo(&m_demoRepo, &m_realRepo, m_state)
     {
         setWindowTitle("ELTA Data Studio");
         QSettings settings("ELTA", "DataStudio");
@@ -61,6 +66,15 @@ public:
             QSettings s("ELTA", "DataStudio");
             s.setValue("language", index);
         });
+        m_mode = new QComboBox;
+        m_mode->addItems({"Демо-данные", "Реальные данные"});
+        const int savedMode = settings.value("workspaceMode", 0).toInt();
+        m_mode->setCurrentIndex(savedMode == 1 ? 1 : 0);
+        m_state->mode = savedMode == 1 ? WorkspaceMode::Integrated : WorkspaceMode::Demo;
+        connect(m_mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+                [this](int index) { setWorkspaceMode(index == 1 ? WorkspaceMode::Integrated
+                                                                : WorkspaceMode::Demo); });
+        barLayout->addWidget(m_mode);
         barLayout->addWidget(m_profileBtn);
         barLayout->addWidget(m_themeBtn);
         barLayout->addWidget(new QLabel("Язык:"));
@@ -77,17 +91,21 @@ public:
         m_pages = new QStackedWidget;
 
         auto toPage = [this](int index) { selectPage(index); };
-        m_home = new HomePage(&m_repo, nullptr, m_state, toPage);
+        m_home = new HomePage(&m_workspaceRepo, nullptr, m_state, toPage);
         m_pages->addWidget(m_home);
-        m_pages->addWidget(new ProjectsDashboard(&m_repo));
-        m_import = new ImportPage(&m_repo, m_state, [this, toPage](const QString& path) {
-            m_station->openPath(path);
+        m_pages->addWidget(new ProjectsDashboard(&m_workspaceRepo));
+        m_import = new ImportPage(&m_workspaceRepo, m_state, [this, toPage](const QString& keyOrPath) {
+            m_station->openPath(keyOrPath);
             toPage(3);
+        }, &m_importService, [this] {
+            m_home->refresh();
+            m_station->refresh();
+            m_processing->refresh();
         });
         m_pages->addWidget(m_import);
-        m_station = new WorkstationPage(&m_repo, m_state, toPage);
+        m_station = new WorkstationPage(&m_workspaceRepo, m_state, toPage);
         m_pages->addWidget(m_station);
-        m_processing = new SignalProcessingPage(&m_repo, m_state);
+        m_processing = new SignalProcessingPage(&m_workspaceRepo, m_state);
         m_pages->addWidget(m_processing);
         m_labels = new LabelEditorPage(m_state);
         m_pages->addWidget(m_labels);
@@ -116,12 +134,38 @@ public:
         resize(1500, 920);
         setMinimumSize(1180, 720);
         selectPage(0);
-        m_analysis->setAnalysis(SignalAnalyzer().analyze(m_repo.records().first()));
+        const auto demoRecords = m_demoRepo.records();
+        if (!demoRecords.isEmpty())
+            m_analysis->setAnalysis(SignalAnalyzer().analyze(demoRecords.first()));
+        if (m_state->mode == WorkspaceMode::Integrated) {
+            QString err;
+            if (!m_realRepo.probe(&err)) m_state->backendError = err;
+        }
     }
 
     int navCount() const { return m_nav->count(); }
     void selectPage(int index) { m_nav->setCurrentRow(index); }
     QWidget* pageAt(int i) const { return m_pages->widget(i); }
+    void setWorkspaceMode(WorkspaceMode mode)
+    {
+        QString err;
+        if (mode == WorkspaceMode::Integrated && !m_realRepo.probe(&err)) {
+            m_state->backendError = err;
+            m_mode->setCurrentIndex(0);
+            QMessageBox::warning(this, "Реальные данные",
+                                 "Контур PostgreSQL/HDF5 недоступен: " + err + "\nОстаются демо-данные.");
+            return;
+        }
+        m_state->mode = mode;
+        m_state->backendError.clear();
+        QSettings s("ELTA", "DataStudio");
+        s.setValue("workspaceMode", mode == WorkspaceMode::Integrated ? 1 : 0);
+        m_import->refresh();
+        m_station->refresh();
+        m_processing->refresh();
+        m_home->refresh();
+        refreshPage(m_nav->currentRow());
+    }
     void setScanResult(const ScanResult& r) { m_state->lastScan = r; m_import->refresh(); }
     void setComparison(const QVector<MetricsResult>& m, const QVector<AgreementResult>& a) { m_comparison->setResults(m, a); }
 
@@ -164,7 +208,10 @@ private:
     }
 
     QSharedPointer<AppState> m_state;
-    DemoRecordRepository m_repo;
+    DemoRecordRepository m_demoRepo;
+    RealRecordRepository m_realRepo;
+    WorkspaceRepository m_workspaceRepo;
+    ImportService m_importService;
     HomePage* m_home;
     QListWidget* m_nav;
     QStackedWidget* m_pages;
@@ -176,5 +223,5 @@ private:
     ComparisonView* m_comparison;
     AnalysisView* m_analysis;
     QPushButton *m_themeBtn, *m_profileBtn;
-    QComboBox* m_lang;
+    QComboBox *m_lang, *m_mode;
 };
