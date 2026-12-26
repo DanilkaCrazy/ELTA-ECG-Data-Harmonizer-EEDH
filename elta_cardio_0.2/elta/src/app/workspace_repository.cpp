@@ -37,14 +37,16 @@ bool WorkspaceRepository::removeByKey(const QString& key)
     return active()->removeByKey(key);
 }
 
-WorkspaceStatus WorkspaceRepository::checkStatus(QString* error) const
+WorkspaceStatus WorkspaceRepository::checkStatus(QString* error, int* missingHdf5) const
 {
+    if (missingHdf5) *missingHdf5 = 0;
     if (!isIntegrated()) return WorkspaceStatus::Connected;
     QString err;
     QVector<RecordSummary> rows;
-    if (!m_real->fetchSummaries(&rows, &err)) {
+    if (!m_real->fetchSummaries(&rows, &err, missingHdf5)) {
         if (error) *error = err;
-        return WorkspaceStatus::Error;
+        return err.startsWith("PG_UNAVAILABLE") ? WorkspaceStatus::Disconnected
+                                                : WorkspaceStatus::Error;
     }
     return rows.isEmpty() ? WorkspaceStatus::Empty : WorkspaceStatus::Connected;
 }

@@ -27,6 +27,7 @@ struct AppState {
     WorkspaceMode mode = WorkspaceMode::Demo;
     WorkspaceStatus backendStatus = WorkspaceStatus::Disconnected;
     QString backendError;
+    int missingHdf5Files = 0;
     ScanResult lastScan;
     QVector<ProjectInfo> projects;
     QVector<Profile> profiles;

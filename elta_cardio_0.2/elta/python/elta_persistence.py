@@ -168,6 +168,14 @@ def do_import(descriptor_path: str) -> int:
                     (provenance_id, "ECG_SIGNAL", str(signal_id), d["storage_uri"], d["adapter_id"],
                      d["adapter_version"], d.get("cdm_profile", "5.5"), json.dumps({"import": d.get("provenance", {})})),
                 )
+                # Регистрация в журнале в той же транзакции, что и ecg_signal.
+                if d.get("operation_id"):
+                    cur.execute(
+                        """UPDATE elta.ecg_import_operation
+                           SET publication_status='REGISTERED', finished_at=now(), detail=NULL
+                           WHERE operation_id=%s""",
+                        (uuid.UUID(d["operation_id"]),),
+                    )
     except Exception as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 1

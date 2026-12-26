@@ -33,10 +33,12 @@ bool writeSignalToHdf5(const EcgIrRecord& ir, const SignalBlock& block,
 
 // Проверка целостности существующего HDF5 (форма, dtype, fs, конечность отсчётов).
 bool verifyHdf5File(const QString& h5Path, int channelCount, qint64 sampleCount,
-                    const std::optional<double>& nativeFs, QString* error = nullptr);
+                    const std::optional<double>& nativeFs, QString* error = nullptr,
+                    QString* contentSha256 = nullptr,
+                    const QString& expectedContentSha256 = QString());
 
 // Атомарная публикация: tmp -> verify -> rename. Возвращает true, если файл
 // был создан/перезаписан (false — существующий-file прошёл проверку).
 bool publishHdf5Atomically(const EcgIrRecord& ir, const SignalBlock& block,
                            const QString& finalPath, bool* publishedNow,
-                           QString* error = nullptr);
+                           QString* error = nullptr, QString* contentSha256 = nullptr);

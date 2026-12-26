@@ -40,6 +40,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm55 -f "$MIG/002_elta_extension.sql"
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm55 -f "$MIG/004_ecg_annotation_and_split_evolution.sql"
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm55 -f "$MIG/005_signal_representation.sql"
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm55 -f "$MIG/006_import_publication_journal.sql"
       - name: Apply OMOP CDM 5.4 + ELTA extension
         run: |
           createdb -h localhost -U postgres elta_cdm54
@@ -47,6 +48,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm54 -f "$MIG/002_elta_extension.sql"
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm54 -f "$MIG/004_ecg_annotation_and_split_evolution.sql"
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm54 -f "$MIG/005_signal_representation.sql"
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d elta_cdm54 -f "$MIG/006_import_publication_journal.sql"
       - name: Verify legacy-to-current schema upgrade path
         run: |
           python3 -m pip install --quiet "psycopg[binary]"

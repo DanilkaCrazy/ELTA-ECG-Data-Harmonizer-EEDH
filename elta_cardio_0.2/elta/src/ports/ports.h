@@ -6,6 +6,7 @@ struct RecordSummary {
     QString sourceKey;        // ключ GUI: "dataset|record|variant"
     QString datasetName;
     QString datasetVersion;
+    QString sourceRecordId;   // устойчивый UUID elta.ecg_source_record
     QString sourceRecordKey;  // исходный идентификатор записи (ecg_id / record name)
     QString subjectKey;
     QString representation;   // "hr" / "lr" / пусто
@@ -93,7 +94,8 @@ public:
             d.version = s.datasetVersion;
             d.adapterVersion = s.adapterVersion;
             ++d.signalCount;
-            uniqueRecords.insert(s.datasetName + "|" + s.sourceRecordKey);
+            const QString id = s.sourceRecordId.isEmpty() ? s.sourceRecordKey : s.sourceRecordId;
+            uniqueRecords.insert(s.datasetName + "|" + s.datasetVersion + "|" + id);
         }
         for (const auto& key : uniqueRecords)
             map[key.section('|', 0, 0)].recordCount++;

@@ -169,7 +169,13 @@ public:
     ~ImportPage() override
     {
         if (m_importWorker) m_importWorker->cancel();
-        if (m_importThread) { m_importThread->quit(); m_importThread->wait(); }
+        if (m_importThread) {
+            m_importThread->quit();
+            if (!m_importThread->wait(3000)) {
+                m_importThread->terminate();
+                m_importThread->wait(1000);
+            }
+        }
     }
 
     void refresh()
@@ -250,9 +256,8 @@ private:
                 [this](int done, int total, const QString& msg) {
                     m_status->setText(QString("Импорт %1/%2: %3").arg(done).arg(total).arg(msg));
                 });
-        QMetaObject::Connection finishedConn;
-        finishedConn = connect(m_importWorker, &ImportWorker::finished, this,
-                [this, &finishedConn](bool ok, int imported, int failed, bool cancelled,
+        connect(m_importWorker, &ImportWorker::finished, this,
+                [this](bool ok, int imported, int failed, bool cancelled,
                        const QStringList& errors, const QString& error) {
                     m_import->setEnabled(true);
                     m_cancelImport->setVisible(false);
@@ -264,7 +269,6 @@ private:
                               : QString("Импорт завершён с ошибками: %1").arg(error)));
                     if (failed > 0 && !cancelled)
                         QMessageBox::warning(this, "Импорт", errors.mid(0, 5).join("\n"));
-                    disconnect(finishedConn);
                     m_importThread->quit();
                     m_importThread->wait();
                     m_importThread->deleteLater();
@@ -275,6 +279,7 @@ private:
         m_import->setEnabled(false);
         m_cancelImport->setVisible(true);
         m_cancelImport->setEnabled(true);
+        service->resetCancel(); // сброс до запуска потока, устранение гонки отмены
         m_status->setText("Асинхронный импорт запущен...");
         m_importThread->start();
         QMetaObject::invokeMethod(m_importWorker, "start", Qt::QueuedConnection,

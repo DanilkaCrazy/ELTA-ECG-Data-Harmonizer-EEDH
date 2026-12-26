@@ -139,8 +139,10 @@ public:
             m_analysis->setAnalysis(SignalAnalyzer().analyze(demoRecords.first()));
         if (m_state->mode == WorkspaceMode::Integrated) {
             QString err;
-            const auto status = m_workspaceRepo.checkStatus(&err);
-            if (status == WorkspaceStatus::Error) {
+            int missingHdf5 = 0;
+            const auto status = m_workspaceRepo.checkStatus(&err, &missingHdf5);
+            m_state->missingHdf5Files = missingHdf5;
+            if (status == WorkspaceStatus::Error || status == WorkspaceStatus::Disconnected) {
                 m_state->backendStatus = WorkspaceStatus::Error;
                 m_state->backendError = err;
                 m_state->mode = WorkspaceMode::Demo;
@@ -153,6 +155,8 @@ public:
                 m_state->backendStatus = status;
                 if (status == WorkspaceStatus::Empty)
                     statusBar()->showMessage("Реальный каталог пуст — импортируйте записи", 8000);
+                else if (missingHdf5 > 0)
+                    statusBar()->showMessage(QString("Внимание: отсутствует HDF5-файлов: %1").arg(missingHdf5), 10000);
             }
         }
     }
@@ -164,8 +168,10 @@ public:
     {
         QString err;
         if (mode == WorkspaceMode::Integrated) {
-            const auto status = m_workspaceRepo.checkStatus(&err);
-            if (status == WorkspaceStatus::Error) {
+            int missingHdf5 = 0;
+            const auto status = m_workspaceRepo.checkStatus(&err, &missingHdf5);
+            m_state->missingHdf5Files = missingHdf5;
+            if (status == WorkspaceStatus::Error || status == WorkspaceStatus::Disconnected) {
                 m_state->backendStatus = WorkspaceStatus::Error;
                 m_state->backendError = err;
                 m_mode->setCurrentIndex(0);
@@ -177,6 +183,8 @@ public:
             m_state->backendStatus = status;
             if (status == WorkspaceStatus::Empty)
                 statusBar()->showMessage("Реальный каталог пуст — выполните импорт записей", 8000);
+            else if (missingHdf5 > 0)
+                statusBar()->showMessage(QString("Внимание: отсутствует HDF5-файлов: %1").arg(missingHdf5), 10000);
         } else {
             m_state->backendStatus = WorkspaceStatus::Connected;
         }

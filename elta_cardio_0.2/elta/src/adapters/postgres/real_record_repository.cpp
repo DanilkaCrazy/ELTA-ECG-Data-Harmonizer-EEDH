@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QJsonParseError>
 #include <QFile>
 #include <QSet>
 #include <QDataStream>
@@ -34,6 +35,7 @@ RecordSummary parseSummary(const QJsonObject& o)
     s.sourceKey = o.value("sourceKey").toString();
     s.datasetName = o.value("datasetName").toString();
     s.datasetVersion = o.value("datasetVersion").toString();
+    s.sourceRecordId = o.value("sourceRecordId").toString();
     s.sourceRecordKey = o.value("sourceRecordKey").toString();
     s.subjectKey = o.value("subjectKey").toString();
     s.representation = o.value("representation").toString();
@@ -66,19 +68,46 @@ QStringList RealRecordRepository::catalogArgs(const QStringList& args) const
     return full;
 }
 
-bool RealRecordRepository::fetchSummaries(QVector<RecordSummary>* out, QString* error) const
+bool RealRecordRepository::fetchSummaries(QVector<RecordSummary>* out, QString* error,
+                                          int* missingHdf5) const
 {
+    if (missingHdf5) *missingHdf5 = 0;
     QTemporaryDir dir;
     const QString path = dir.path() + "/catalog.json";
-    if (!runCatalog(m_catalogScript, catalogArgs({"list", path}), error)) return false;
+    QString rawError;
+    if (!runCatalog(m_catalogScript, catalogArgs({"list", path}), &rawError)) {
+        if (error) {
+            const bool pgDown = rawError.contains("connection failed", Qt::CaseInsensitive) ||
+                                rawError.contains("OperationalError", Qt::CaseInsensitive) ||
+                                rawError.contains("Connection refused", Qt::CaseInsensitive);
+            *error = (pgDown ? QString("PG_UNAVAILABLE: ") : QString("CATALOG_ERROR: ")) + rawError;
+        }
+        return false;
+    }
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
-        if (error) *error = "Каталог хранилища недоступен";
+        if (error) *error = "CATALOG_ERROR: файл каталога недоступен";
+        return false;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isArray()) {
+        if (error) *error = "CATALOG_JSON_INVALID: " + parseError.errorString();
         return false;
     }
     out->clear();
-    const QJsonArray arr = QJsonDocument::fromJson(f.readAll()).array();
-    for (const auto& v : arr) out->push_back(parseSummary(v.toObject()));
+    int missing = 0;
+    for (const auto& v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        if (!o.contains("sourceKey") || !o.contains("datasetName") || !o.contains("storageUri")) {
+            if (error) *error = "CATALOG_JSON_INVALID: отсутствуют обязательные поля записи";
+            return false;
+        }
+        RecordSummary s = parseSummary(o);
+        if (!s.storageAvailable) ++missing;
+        out->push_back(s);
+    }
+    if (missingHdf5) *missingHdf5 = missing;
     return true;
 }
 
@@ -102,7 +131,8 @@ QVector<DatasetInfo> RealRecordRepository::datasets() const
             d.adapterVersion = s.adapterVersion;
         }
         ++d.signalCount;
-        uniqueRecords.insert(s.datasetName + "|" + s.sourceRecordKey);
+        const QString id = s.sourceRecordId.isEmpty() ? s.sourceRecordKey : s.sourceRecordId;
+        uniqueRecords.insert(s.datasetName + "|" + s.datasetVersion + "|" + id);
     }
     for (const auto& key : uniqueRecords)
         map[key.section('|', 0, 0)].recordCount++;

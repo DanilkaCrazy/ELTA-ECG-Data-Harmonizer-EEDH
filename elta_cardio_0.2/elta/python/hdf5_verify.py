@@ -4,6 +4,7 @@ Usage: python hdf5_verify.py <file.h5> <channels> <samples> <fs_or_nan>
 Validates shape, dtype, axis order, representation, channel metadata, fs and
 finite values in chunks. Exits 3 on any violation.
 """
+import hashlib
 import json
 import math
 import sys
@@ -22,6 +23,7 @@ def main() -> int:
     channels = int(sys.argv[2])
     samples = int(sys.argv[3])
     fs_expected = float(sys.argv[4])
+    expected_digest = sys.argv[5] if len(sys.argv) > 5 else ""
 
     with h5py.File(path, "r") as h5:
         for group in ("signal", "channels", "time", "provenance", "annotations"):
@@ -45,12 +47,26 @@ def main() -> int:
                 raise ValueError("expected NaN sampling rate")
         elif not math.isfinite(fs) or abs(fs - fs_expected) > 1e-6:
             raise ValueError(f"sampling rate mismatch: {fs}, expected {fs_expected}")
+        digest = hashlib.sha256()
+        def text(value):
+            return value.decode("utf-8") if isinstance(value, bytes) else str(value)
+        digest.update(text(ds.attrs.get("axis_order")).encode("utf-8"))
+        digest.update(text(h5["signal"].attrs.get("sample_representation")).encode("utf-8"))
+        digest.update(np.asarray(h5["time/sampling_rate_hz"][...], dtype="<f8").tobytes())
+        for name in ("lead_names", "units"):
+            digest.update("|".join(text(x) for x in h5["channels"][name][...]).encode("utf-8"))
+        for name in ("gain", "adc_zero", "availability"):
+            digest.update(np.asarray(h5["channels"][name][...], dtype="<f8").tobytes())
         for start in range(0, samples, CHUNK):
-            block = ds[:, start:min(start + CHUNK, samples)]
+            block = np.ascontiguousarray(ds[:, start:min(start + CHUNK, samples)], dtype="<f4")
             if not np.isfinite(block).all():
                 raise ValueError("non-finite samples")
-    print(json.dumps({"ok": True, "shape": [channels, samples], "fs": fs_expected},
-                     allow_nan=True))
+            digest.update(block.tobytes())
+        content_sha256 = digest.hexdigest()
+        if expected_digest and content_sha256 != expected_digest:
+            raise ValueError("content digest mismatch")
+    print(json.dumps({"ok": True, "shape": [channels, samples], "fs": fs_expected,
+                      "content_sha256": content_sha256}, allow_nan=True))
     return 0
 
 

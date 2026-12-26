@@ -45,6 +45,16 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Транзакционность через psycopg `with connect()`; идемпотентность по import_fingerprint + детерминированные ID аннотаций/provenance
 - [x] Интеграционный тест против реальной PostgreSQL 15 (локальный кластер, env PG*)
 
+## Этап 2.2 — Reliability & Data Integrity (2026-12-26)
+- [x] `ImportPage`: устранён захват `finishedConn` по ссылке на локальную переменную; ограниченное завершение `QThread` в деструкторе
+- [x] Устранена гонка отмены: сброс флага до запуска потока (`resetCancel()`), проверки отмены на этапах подготовки, чтения, публикации и регистрации
+- [x] `ImportService`: явная проверка обязательного `out` + тест null output / cancel before start
+- [x] `migrations/006_import_publication_journal.sql` + `python/import_journal.py`: журнал `PREPARING→VERIFIED→PUBLISHED→REGISTERED/FAILED/RECOVERY_REQUIRED`, регистрация в той же транзакции что и `ecg_signal`, команда `recover` для восстановления после аварии
+- [x] Атомарность HDF5 усилена: уникальные `.tmp.<uuid>.h5`, `QLockFile`, проверка содержимого по SHA-256 (обнаружение «та же форма — другое содержимое»)
+- [x] Оконное чтение: порт `ISignalStorage` + `Hdf5SignalStorage` + `workspace_catalog.py block` (только выбранные каналы и диапазон отсчётов, без загрузки whole array)
+- [x] Диагностика: валидация каталога JSON, `Disconnected` при недоступном PostgreSQL, отдельный счётчик отсутствующих HDF5, устойчивый `source_record_id` + версия датасета в подсчёте уникальных записей, контролируемый словарь representation
+- [x] Регрессия: 26 наборов тестов, 0 failures
+
 ## Этап 2.1 — GUI Integration Hardening (2026-12-26)
 - [x] Асинхронный импорт: `ImportWorker`/`QThread`, queued-прогресс, отмена (`ImportService::cancel`), защита от повторного запуска, корректное завершение потока при закрытии страницы
 - [x] Атомарная публикация HDF5: `publishHdf5Atomically` (tmp → `hdf5_verify.py` → rename), проверка существующего файла, восстановление после повреждения/обрыва, откат файла при ошибке PostgreSQL

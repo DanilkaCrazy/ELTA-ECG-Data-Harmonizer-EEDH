@@ -6,6 +6,8 @@
 #include <QTemporaryDir>
 #include <QDataStream>
 #include <QFile>
+#include <QLockFile>
+#include <QUuid>
 
 QJsonObject Hdf5Descriptor::toJson() const
 {
@@ -103,16 +105,19 @@ bool writeSignalToHdf5(const EcgIrRecord& ir, const SignalBlock& block,
 }
 
 bool verifyHdf5File(const QString& h5Path, int channelCount, qint64 sampleCount,
-                    const std::optional<double>& nativeFs, QString* error)
+                    const std::optional<double>& nativeFs, QString* error,
+                    QString* contentSha256, const QString& expectedContentSha256)
 {
     if (!QFile::exists(h5Path)) {
         if (error) *error = "HDF5-файл отсутствует: " + h5Path;
         return false;
     }
+    QStringList args{QStringLiteral(ELTA_HDF5_VERIFY_SCRIPT), h5Path,
+                     QString::number(channelCount), QString::number(sampleCount),
+                     nativeFs.has_value() ? QString::number(*nativeFs, 'g', 17) : "nan"};
+    if (!expectedContentSha256.isEmpty()) args << expectedContentSha256;
     QProcess verifier;
-    verifier.start("python", {QStringLiteral(ELTA_HDF5_VERIFY_SCRIPT), h5Path,
-                              QString::number(channelCount), QString::number(sampleCount),
-                              nativeFs.has_value() ? QString::number(*nativeFs, 'g', 17) : "nan"});
+    verifier.start("python", args);
     if (!verifier.waitForFinished(60000)) {
         verifier.kill(); verifier.waitForFinished(1000);
         if (error) *error = "Таймаут проверки HDF5";
@@ -122,37 +127,56 @@ bool verifyHdf5File(const QString& h5Path, int channelCount, qint64 sampleCount,
         if (error) *error = QString::fromUtf8(verifier.readAllStandardError()).trimmed();
         return false;
     }
+    const QJsonObject o = QJsonDocument::fromJson(verifier.readAllStandardOutput()).object();
+    if (contentSha256) *contentSha256 = o.value("content_sha256").toString();
     return true;
 }
 
 bool publishHdf5Atomically(const EcgIrRecord& ir, const SignalBlock& block,
-                           const QString& finalPath, bool* publishedNow, QString* error)
+                           const QString& finalPath, bool* publishedNow,
+                           QString* error, QString* contentSha256)
 {
     if (publishedNow) *publishedNow = false;
     if (ir.signalList.empty()) { if (error) *error = "ECG-IR не содержит сигнала"; return false; }
-    const auto& sig = ir.signalList.front();
-    if (QFile::exists(finalPath)) {
-        if (verifyHdf5File(finalPath, sig.channelCount, sig.sampleCount, sig.nativeFs, error))
-            return true;
-        // Повреждённый или неполный файл из ранее прерванного импорта:
-        // удаляем только собственное производное хранилище.
-        QFile::remove(finalPath);
+    // Блокировка публикации по конечному пути защищает от конкурентной записи
+    // двумя экземплярами приложения.
+    QLockFile lock(finalPath + ".lock");
+    lock.setStaleLockTime(30000);
+    if (!lock.tryLock(10000)) {
+        if (error) *error = "Файл HDF5 заблокирован другим процессом: " + finalPath;
+        return false;
     }
-    const QString tmp = finalPath + ".tmp.h5";
-    QFile::remove(tmp);
+    const auto& sig = ir.signalList.front();
+    // Уникальное временное имя исключает конфликт при аварийном завершении.
+    const QString tmp = finalPath + ".tmp." +
+                        QUuid::createUuid().toString(QUuid::WithoutBraces) + ".h5";
     if (!writeSignalToHdf5(ir, block, tmp, error)) {
         QFile::remove(tmp);
         return false;
     }
-    if (!verifyHdf5File(tmp, sig.channelCount, sig.sampleCount, sig.nativeFs, error)) {
+    QString expectedDigest;
+    if (!verifyHdf5File(tmp, sig.channelCount, sig.sampleCount, sig.nativeFs,
+                        error, &expectedDigest)) {
         QFile::remove(tmp);
         return false;
+    }
+    // Существующий файл принимается только при совпадении структуры И содержимого.
+    if (QFile::exists(finalPath)) {
+        QString existingDigest;
+        if (verifyHdf5File(finalPath, sig.channelCount, sig.sampleCount, sig.nativeFs,
+                           nullptr, &existingDigest, expectedDigest)) {
+            QFile::remove(tmp);
+            if (contentSha256) *contentSha256 = expectedDigest;
+            return true;
+        }
+        QFile::remove(finalPath);
     }
     if (!QFile::rename(tmp, finalPath)) {
         if (error) *error = "Не удалось атомарно опубликовать HDF5: " + finalPath;
         QFile::remove(tmp);
         return false;
     }
+    if (contentSha256) *contentSha256 = expectedDigest;
     if (publishedNow) *publishedNow = true;
     return true;
 }

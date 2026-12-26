@@ -62,8 +62,10 @@ public:
         int summaryCount = 0;
         if (m_repo) {
             QSet<QString> uniqueRecords;
-            for (const auto& s : m_repo->summaries())
-                uniqueRecords.insert(s.datasetName + "|" + s.sourceRecordKey);
+            for (const auto& s : m_repo->summaries()) {
+                const QString id = s.sourceRecordId.isEmpty() ? s.sourceRecordKey : s.sourceRecordId;
+                uniqueRecords.insert(s.datasetName + "|" + s.datasetVersion + "|" + id);
+            }
             summaryCount = uniqueRecords.size();
         }
         for (int i = 0; i < m_state->projects.size(); ++i) {
@@ -134,8 +136,12 @@ public:
                                          integrated ? "Импортирован" : "Демо"});
         }
         m_tasks->clear();
-        if (integrated && m_state->backendStatus == WorkspaceStatus::Error)
+        if (integrated && (m_state->backendStatus == WorkspaceStatus::Error ||
+                           m_state->backendStatus == WorkspaceStatus::Disconnected))
             m_tasks->addItem("Нет связи с хранилищем: " + m_state->backendError);
+        if (integrated && m_state->missingHdf5Files > 0)
+            m_tasks->addItem(QString("Отсутствует HDF5-файлов: %1 (проверьте хранилище)")
+                                 .arg(m_state->missingHdf5Files));
         if (integrated && m_state->backendStatus == WorkspaceStatus::Empty)
             m_tasks->addItem("Каталог пуст — импортируйте записи в разделе «Библиотека записей»");
         if (m_state->recentTasks.isEmpty() && m_tasks->count() == 0)

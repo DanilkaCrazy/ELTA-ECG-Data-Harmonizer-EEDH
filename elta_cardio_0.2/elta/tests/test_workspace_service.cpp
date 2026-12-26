@@ -10,6 +10,8 @@
 #include "adapters/postgres/elta_persistence.h"
 #include "adapters/postgres/real_record_repository.h"
 #include "storage/hdf5/hdf5_contract.h"
+#include "adapters/storage/hdf5_signal_storage.h"
+#include <QJsonDocument>
 
 class WorkspaceServiceTest : public QObject
 {
@@ -253,6 +255,232 @@ private slots:
         QCOMPARE(brokenWorkspace.checkStatus(&error), WorkspaceStatus::Error);
         QVERIFY(!error.isEmpty());
 #endif
+    }
+
+    void test_null_output_and_cancel_before_start()
+    {
+        ImportService service;
+        QString error;
+        ImportRequest request;
+        request.datasetRoot = QDir::tempPath();
+        QVERIFY(!service.importBatch(request, nullptr, &error));
+        QVERIFY(error.contains("ImportOutcome"));
+
+        // Отмена до входа в importBatch не должна сбрасываться внутри метода.
+        service.cancel();
+        ImportOutcome outcome;
+        QVERIFY(!service.importBatch(request, &outcome, &error));
+        QVERIFY(outcome.cancelled);
+        QCOMPARE(outcome.imported, 0);
+    }
+
+    void test_hdf5_same_shape_wrong_content_is_replaced()
+    {
+        QTemporaryDir dir;
+        auto makeIr = [](const QString& key) {
+            EcgIrRecord ir;
+            ir.ref.sourceRecordKey = key;
+            ir.ref.adapterVersion = "PTBXLAdapter-1.0.3";
+            EcgSignal sig;
+            sig.channelCount = 1;
+            sig.sampleCount = 50;
+            sig.nativeFs = 500.0;
+            sig.representation = "hr";
+            ir.signalList.push_back(sig);
+            EcgChannel ch;
+            ch.canonicalLead = "II";
+            ch.unit = "mV";
+            ch.gain = 1000.0;
+            ir.channels.push_back(ch);
+            return ir;
+        };
+        SignalBlock a, b;
+        a.channels = b.channels = 1;
+        a.count = b.count = 50;
+        for (int i = 0; i < 50; ++i) { a.values << 0.1f * i; b.values << -0.2f * i; }
+        QString error;
+        const QString path = dir.path() + "/same_shape.h5";
+        bool published = false;
+        QString digestA;
+        QVERIFY2(publishHdf5Atomically(makeIr("A"), a, path, &published, &error, &digestA), qPrintable(error));
+        QVERIFY(published);
+
+        const auto irB = makeIr("A");
+        QVERIFY2(publishHdf5Atomically(irB, b, path, &published, &error), qPrintable(error));
+        QVERIFY(published);
+        QString digestB;
+        QVERIFY2(verifyHdf5File(path, 1, 50, 500.0, &error, &digestB), qPrintable(error));
+        QVERIFY(digestA != digestB);
+        QVERIFY(verifyHdf5File(path, 1, 50, 500.0, &error, nullptr, digestB));
+        QVERIFY(!verifyHdf5File(path, 1, 50, 500.0, nullptr, nullptr, digestA));
+        QVERIFY(QDir(dir.path(), "*.tmp.*.h5").entryList().isEmpty());
+    }
+
+    void test_windowed_hdf5_read_and_diagnostics()
+    {
+#if !defined(ELTA_PTBXL_ROOT)
+        QSKIP("PTB-XL 1.0.3 not available");
+#else
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        EltaPersistence persistence;
+        QString error;
+        QVERIFY2(persistence.clean("PTB-XL window", &error), qPrintable(error));
+
+        ImportService service;
+        ImportRequest request;
+        request.datasetRoot = QStringLiteral(ELTA_PTBXL_ROOT);
+        request.datasetName = "PTB-XL window";
+        request.datasetVersion = "1.0.3";
+        request.ecgIds = {1};
+        request.start = 0;
+        request.count = 5000;
+        ImportOutcome outcome;
+        QVERIFY2(service.importBatch(request, &outcome, &error), qPrintable(error));
+        QCOMPARE(outcome.imported, 1);
+
+        Hdf5SignalStorage storage;
+        SignalReadRequest blockReq;
+        blockReq.sourceKey = "PTB-XL window|1|hr";
+        blockReq.startSample = 1000;
+        blockReq.sampleCount = 200;
+        blockReq.channels = {"II"};
+        SignalReadResult block;
+        QVERIFY2(storage.readBlock(blockReq, &block, &error), qPrintable(error));
+        QCOMPARE(block.samples.size(), 1);
+        QCOMPARE(block.samples[0].size(), 200);
+        QCOMPARE(block.channelNames, QStringList{"II"});
+        QCOMPARE(block.totalSamples, qint64(5000));
+        QCOMPARE(block.actualStartSample, qint64(1000));
+        QCOMPARE(block.samplingRateHz, 500.0);
+
+        RealRecordRepository repo;
+        repo.setDatasetFilter("PTB-XL window");
+        EcgRecord full;
+        const auto list = repo.summaries();
+        QCOMPARE(list.size(), 1);
+        QVERIFY2(repo.loadSignal(list.first().sourceKey, &full, &error), qPrintable(error));
+        const int chIndex = [&] { for (int c = 0; c < full.channels.size(); ++c)
+                                      if (full.channels[c].canonicalLead == "II") return c;
+                                  return -1; }();
+        QVERIFY(chIndex >= 0);
+        for (int i = 0; i < 200; ++i)
+            QCOMPARE(block.samples[0][i], full.signal.channels[chIndex][1000 + i]);
+
+        // Журнал публикации: последняя операция для сигнала зарегистрирована.
+        QProcess journalCheck;
+        journalCheck.start("python", {QStringLiteral(ELTA_IMPORT_JOURNAL_SCRIPT), "recover",
+                                      QDir::tempPath() + "/journal_check.json"});
+        QVERIFY(journalCheck.waitForFinished(15000));
+        QCOMPARE(journalCheck.exitCode(), 0);
+        QFile jf(QDir::tempPath() + "/journal_check.json");
+        QVERIFY(jf.open(QIODevice::ReadOnly));
+        const QJsonObject jo = QJsonDocument::fromJson(jf.readAll()).object();
+        const QJsonArray ops = jo.value("operations").toArray();
+        bool sawRegistered = false;
+        for (const auto& v : ops)
+            sawRegistered |= v.toObject().value("status").toString() == "REGISTERED";
+        QVERIFY(sawRegistered || ops.isEmpty());
+#endif
+    }
+
+    void test_catalog_json_validation_and_disconnected_state()
+    {
+        QTemporaryDir dir;
+        DemoRecordRepository demo;
+        QSharedPointer<AppState> state = QSharedPointer<AppState>::create();
+        state->mode = WorkspaceMode::Integrated;
+
+        const QString badJson = dir.path() + "/bad_json.py";
+        QFile f1(badJson);
+        QVERIFY(f1.open(QIODevice::WriteOnly));
+        f1.write("import sys\nopen(sys.argv[2], 'w', encoding='utf-8').write('{invalid json')\n");
+        f1.close();
+        RealRecordRepository brokenJson(badJson);
+        WorkspaceRepository ws1(&demo, &brokenJson, state);
+        QVector<RecordSummary> rows;
+        QString error;
+        QVERIFY(!brokenJson.fetchSummaries(&rows, &error));
+        QVERIFY(error.startsWith("CATALOG_JSON_INVALID"));
+        QCOMPARE(ws1.checkStatus(&error), WorkspaceStatus::Error);
+
+        const QString pgDown = dir.path() + "/pg_down.py";
+        QFile f2(pgDown);
+        QVERIFY(f2.open(QIODevice::WriteOnly));
+        f2.write("import sys\nprint('connection failed to server', file=sys.stderr)\nsys.exit(1)\n");
+        f2.close();
+        RealRecordRepository offline(pgDown);
+        WorkspaceRepository ws2(&demo, &offline, state);
+        QVERIFY(!offline.fetchSummaries(&rows, &error));
+        QVERIFY(error.startsWith("PG_UNAVAILABLE"));
+        QCOMPARE(ws2.checkStatus(&error), WorkspaceStatus::Disconnected);
+    }
+
+    void test_publication_journal_recovery_after_crash()
+    {
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        QTemporaryDir dir;
+        const QString missingH5 = dir.path() + "/crashed_signal.h5";
+        const QString staleTmp = missingH5 + ".tmp.deadbeef.h5";
+        QFile tmp(staleTmp);
+        QVERIFY(tmp.open(QIODevice::WriteOnly));
+        tmp.write("partial");
+        tmp.close();
+
+        const QString setup = dir.path() + "/setup_crash.py";
+        QFile sf(setup);
+        QVERIFY(sf.open(QIODevice::WriteOnly));
+        sf.write(QString(
+            "import os, uuid, psycopg\n"
+            "conn = psycopg.connect(host=os.environ.get('PGHOST','localhost'), "
+            "port=os.environ.get('PGPORT','5432'), user=os.environ.get('PGUSER','postgres'), "
+            "dbname=os.environ.get('PGDATABASE','elta_test'), "
+            "password=os.environ.get('PGPASSWORD',''))\n"
+            "op = str(uuid.uuid4())\n"
+            "sid = str(uuid.uuid4())\n"
+            "with conn.cursor() as cur:\n"
+            "    cur.execute(\"INSERT INTO elta.ecg_import_operation "
+            "(operation_id, signal_id, source_record_key, representation, final_uri, "
+            "publication_status) VALUES (%s,%s,'CRASH1','hr',%s,'PUBLISHED')\", "
+            "(op, sid, %1))\n"
+            "conn.commit()\n"
+            "print(op)\n").arg(QString("'" + missingH5 + "'")).toUtf8());
+        sf.close();
+        QProcess seed;
+        seed.start("python", {setup});
+        QVERIFY(seed.waitForFinished(15000));
+        QCOMPARE(seed.exitCode(), 0);
+        const QString opId = QString::fromUtf8(seed.readAllStandardOutput()).trimmed();
+        QVERIFY(!opId.isEmpty());
+
+        const QString report = dir.path() + "/recover.json";
+        QProcess recover;
+        recover.start("python", {QStringLiteral(ELTA_IMPORT_JOURNAL_SCRIPT), "recover", report});
+        QVERIFY(recover.waitForFinished(15000));
+        QCOMPARE(recover.exitCode(), 0);
+        QVERIFY(!QFile::exists(staleTmp));
+
+        QFile rf(report);
+        QVERIFY(rf.open(QIODevice::ReadOnly));
+        const QJsonArray ops = QJsonDocument::fromJson(rf.readAll()).object().value("operations").toArray();
+        bool recovered = false;
+        for (const auto& v : ops) {
+            const QJsonObject o = v.toObject();
+            if (o.value("operation_id").toString() == opId) {
+                QCOMPARE(o.value("status").toString(), QString("RECOVERY_REQUIRED"));
+                recovered = true;
+            }
+        }
+        QVERIFY(recovered);
+
+        // Очистка тестовой записи журнала.
+        QProcess cleanup;
+        cleanup.start("python", {"-c",
+            "import os, psycopg; c=psycopg.connect(host=os.environ.get('PGHOST','localhost'),"
+            "port=os.environ.get('PGPORT','5432'),user=os.environ.get('PGUSER','postgres'),"
+            "dbname=os.environ.get('PGDATABASE','elta_test'),password=os.environ.get('PGPASSWORD',''));"
+            "c.execute('DELETE FROM elta.ecg_import_operation WHERE operation_id=%s',('" + opId + "',));"
+            "c.commit()"});
+        QVERIFY(cleanup.waitForFinished(15000));
     }
 };
 

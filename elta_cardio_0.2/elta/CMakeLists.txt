@@ -31,7 +31,8 @@ target_compile_definitions(elta_core PUBLIC
   ELTA_PTBXL_CSV_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/ptbxl_csv_reader.py"
   ELTA_WORKSPACE_CATALOG_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/workspace_catalog.py"
   ELTA_HDF5_WRITER_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/hdf5_writer.py"
-  ELTA_HDF5_VERIFY_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/hdf5_verify.py")
+  ELTA_HDF5_VERIFY_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/hdf5_verify.py"
+  ELTA_IMPORT_JOURNAL_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/python/import_journal.py")
 target_link_libraries(elta_core PUBLIC Qt6::Widgets Qt6::Concurrent)
 
 qt_add_executable(elta WIN32 "${CMAKE_CURRENT_SOURCE_DIR}/src/app/main.cpp")

@@ -14,10 +14,10 @@ import sys
 import psycopg
 
 LIST_SQL = """
-SELECT d.source_name, d.dataset_version, r.source_record_key, r.subject_key,
+SELECT d.source_name, d.dataset_version, r.source_record_id, r.source_record_key, r.subject_key,
        r.source_sha256, r.adapter_version,
        s.signal_id, s.storage_uri, s.channel_count, s.sample_count,
-       s.native_fs_hz, s.import_fingerprint, s.representation,
+       s.native_fs_hz, s.import_fingerprint,
        (SELECT count(*) FROM elta.ecg_annotation a WHERE a.signal_id = s.signal_id) AS annotations,
        (SELECT count(*) FROM elta.ecg_annotation a WHERE a.signal_id = s.signal_id
           AND a.annotation_level = 'RECORD') AS record_level,
@@ -75,6 +75,7 @@ def do_list(out_path: str, dataset_name: str = "") -> int:
         result.append({
             "storageAvailable": bool(r["storage_uri"] and os.path.exists(r["storage_uri"])),
             "sourceKey": make_key(r),
+            "sourceRecordId": str(r["source_record_id"]) if r["source_record_id"] else "",
             "datasetName": r["source_name"],
             "datasetVersion": r["dataset_version"],
             "sourceRecordKey": r["source_record_key"],
@@ -146,6 +147,50 @@ def do_load(key: str, meta_path: str, raw_path: str, dataset_name: str = "") -> 
     return 0
 
 
+def do_block(key: str, start: int, count: int, channels_csv: str,
+             meta_path: str, raw_path: str) -> int:
+    """Читает только запрошенный диапазон отсчётов и выбранные каналы из HDF5."""
+    import h5py
+    import numpy as np
+
+    with connect() as conn:
+        match = next((r for r in rows(conn) if make_key(r) == key), None)
+        if match is None:
+            print(f"record not found: {key}", file=sys.stderr)
+            return 3
+
+    wanted = [c.strip() for c in channels_csv.split(",") if c.strip()]
+    with h5py.File(match["storage_uri"], "r") as h5:
+        ds = h5["signal/data"]
+        total = int(ds.shape[1])
+        leads = [x.decode("utf-8") if isinstance(x, bytes) else str(x)
+                 for x in h5["channels/lead_names"][...]]
+        if wanted:
+            indices = [leads.index(name) for name in wanted if name in leads]
+            if not indices:
+                print("none of the requested leads exist", file=sys.stderr)
+                return 4
+        else:
+            indices = list(range(len(leads)))
+        actual_start = max(0, min(start, total))
+        actual_end = total if count <= 0 else min(actual_start + count, total)
+        block = np.ascontiguousarray(
+            ds[indices, actual_start:actual_end], dtype="<f4"
+        )
+        block.tofile(raw_path)
+        meta = {
+            "sourceKey": key,
+            "shape": [len(indices), actual_end - actual_start],
+            "samplingRateHz": float(h5["time/sampling_rate_hz"][...]),
+            "totalSamples": total,
+            "actualStartSample": actual_start,
+            "channelNames": [leads[i] for i in indices],
+        }
+    with open(meta_path, "w", encoding="utf-8") as w:
+        json.dump(meta, w, ensure_ascii=False)
+    return 0
+
+
 def do_remove(key: str, dataset_name: str = "") -> int:
     with connect() as conn:
         with conn.cursor() as cur:
@@ -180,6 +225,9 @@ def main() -> int:
     if cmd == "load" and len(sys.argv) >= 5:
         return do_load(sys.argv[2], sys.argv[3], sys.argv[4],
                        sys.argv[5] if len(sys.argv) > 5 else "")
+    if cmd == "block" and len(sys.argv) >= 8:
+        return do_block(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]),
+                        sys.argv[5], sys.argv[6], sys.argv[7])
     if cmd == "remove" and len(sys.argv) >= 3:
         return do_remove(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "")
     return 2

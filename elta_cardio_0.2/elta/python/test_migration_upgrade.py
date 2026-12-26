@@ -68,7 +68,8 @@ def main() -> int:
             cur.execute(upgrade)  # идемпотентность
             cur.execute(shadow_sql(os.path.join(migrations, "002_elta_extension.sql")))
             cur.execute(shadow_sql(os.path.join(migrations, "005_signal_representation.sql")))
-            cur.execute(shadow_sql(os.path.join(migrations, "005_signal_representation.sql")))
+            cur.execute(shadow_sql(os.path.join(migrations, "006_import_publication_journal.sql")))
+            cur.execute(shadow_sql(os.path.join(migrations, "006_import_publication_journal.sql")))
 
             cur.execute(
                 """SELECT count(*) FROM information_schema.columns
@@ -91,6 +92,10 @@ def main() -> int:
                 (SCHEMA,),
             )
             assert cur.fetchone()[0] == 1, "signal representation column missing after upgrade"
+            cur.execute(
+                """SELECT to_regclass(%s)""", (f"{SCHEMA}.ecg_import_operation",)
+            )
+            assert cur.fetchone()[0] is not None, "publication journal table missing"
             cur.execute(
                 """SELECT count(*) FROM pg_trigger
                    WHERE tgrelid = to_regclass(%s)

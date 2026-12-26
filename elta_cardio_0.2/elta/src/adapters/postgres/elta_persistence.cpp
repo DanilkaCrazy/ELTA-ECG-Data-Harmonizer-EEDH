@@ -46,7 +46,8 @@ bool runPersistence(const QString& script, const QStringList& args, QString* err
 }
 
 bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceOptions& options,
-                                   const QString& storageUri, QString* error) const
+                                   const QString& storageUri, QString* error,
+                                   const QString& operationId) const
 {
     if (record.signalList.empty()) { if (error) *error = "record has no signal"; return false; }
     const auto& signal = record.signalList.front();
@@ -74,6 +75,7 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
     o["source_sha256"] = QString::fromUtf8(record.ref.sourceSha256.toHex());
     o["source_representation"] = toDbString(record.representation);
     o["storage_uri"] = storageUri;
+    if (!operationId.isEmpty()) o["operation_id"] = operationId;
     o["channel_count"] = signal.channelCount;
     o["sample_count"] = signal.sampleCount;
     o["native_fs_hz"] = signal.nativeFs.has_value() ? QJsonValue(*signal.nativeFs) : QJsonValue::Null;
