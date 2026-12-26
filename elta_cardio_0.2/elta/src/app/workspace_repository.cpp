@@ -36,3 +36,15 @@ bool WorkspaceRepository::removeByKey(const QString& key)
 {
     return active()->removeByKey(key);
 }
+
+WorkspaceStatus WorkspaceRepository::checkStatus(QString* error) const
+{
+    if (!isIntegrated()) return WorkspaceStatus::Connected;
+    QString err;
+    QVector<RecordSummary> rows;
+    if (!m_real->fetchSummaries(&rows, &err)) {
+        if (error) *error = err;
+        return WorkspaceStatus::Error;
+    }
+    return rows.isEmpty() ? WorkspaceStatus::Empty : WorkspaceStatus::Connected;
+}

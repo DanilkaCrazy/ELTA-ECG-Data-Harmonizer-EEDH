@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QFile>
+#include <QSet>
 #include <QDataStream>
 
 namespace {
@@ -65,23 +66,34 @@ QStringList RealRecordRepository::catalogArgs(const QStringList& args) const
     return full;
 }
 
-QVector<RecordSummary> RealRecordRepository::summaries() const
+bool RealRecordRepository::fetchSummaries(QVector<RecordSummary>* out, QString* error) const
 {
     QTemporaryDir dir;
     const QString path = dir.path() + "/catalog.json";
-    QString error;
-    if (!runCatalog(m_catalogScript, catalogArgs({"list", path}), &error)) return {};
+    if (!runCatalog(m_catalogScript, catalogArgs({"list", path}), error)) return false;
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    QVector<RecordSummary> out;
+    if (!f.open(QIODevice::ReadOnly)) {
+        if (error) *error = "Каталог хранилища недоступен";
+        return false;
+    }
+    out->clear();
     const QJsonArray arr = QJsonDocument::fromJson(f.readAll()).array();
-    for (const auto& v : arr) out << parseSummary(v.toObject());
+    for (const auto& v : arr) out->push_back(parseSummary(v.toObject()));
+    return true;
+}
+
+QVector<RecordSummary> RealRecordRepository::summaries() const
+{
+    QVector<RecordSummary> out;
+    QString error;
+    if (!fetchSummaries(&out, &error)) return {};
     return out;
 }
 
 QVector<DatasetInfo> RealRecordRepository::datasets() const
 {
     QHash<QString, DatasetInfo> map;
+    QSet<QString> uniqueRecords;
     for (const auto& s : summaries()) {
         auto& d = map[s.datasetName];
         if (d.name.isEmpty()) {
@@ -89,9 +101,11 @@ QVector<DatasetInfo> RealRecordRepository::datasets() const
             d.version = s.datasetVersion;
             d.adapterVersion = s.adapterVersion;
         }
-        ++d.records;
         ++d.signalCount;
+        uniqueRecords.insert(s.datasetName + "|" + s.sourceRecordKey);
     }
+    for (const auto& key : uniqueRecords)
+        map[key.section('|', 0, 0)].recordCount++;
     return map.values().toVector();
 }
 

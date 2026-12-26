@@ -80,12 +80,14 @@ def do_import(descriptor_path: str) -> int:
                 cur.execute(
                     """INSERT INTO elta.ecg_signal
                        (signal_id, source_record_id, storage_uri, storage_format, schema_version,
-                        channel_count, sample_count, native_fs_hz, sample_representation,
-                        origin, axis_order, import_fingerprint, omop_procedure_occurrence_id)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                        channel_count, sample_count, native_fs_hz, representation,
+                        sample_representation, origin, axis_order, import_fingerprint,
+                        omop_procedure_occurrence_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        ON CONFLICT (source_record_id, import_fingerprint) DO NOTHING""",
                     (signal_id, source_id, d["storage_uri"], "HDF5", 1,
                      int(d["channel_count"]), int(d["sample_count"]), d.get("native_fs_hz"),
+                     d.get("representation", "native"),
                      d.get("sample_representation", "PHYSICAL_FLOAT32"), d.get("origin", "SOURCE"),
                      d.get("axis_order", "channel,sample"), fingerprint, d.get("omop_procedure_occurrence_id")),
                 )

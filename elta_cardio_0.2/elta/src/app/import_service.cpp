@@ -48,7 +48,8 @@ bool ImportService::importOne(const EcgIrRecord& ir, const WfdbAdapter& wfdb,
                         safeKey(ir.ref.sourceRecordKey) + "_" +
                         QString::fromUtf8(sig.importFingerprint.toHex()).left(16) + ".h5";
     QDir().mkpath(QFileInfo(uri).absolutePath());
-    if (!QFile::exists(uri) && !writeSignalToHdf5(ir, block, uri, &error)) {
+    bool publishedNow = false;
+    if (!publishHdf5Atomically(ir, block, uri, &publishedNow, &error)) {
         ++out->failed;
         *errors << ir.ref.sourceRecordKey + ": " + error;
         return false;
@@ -59,6 +60,8 @@ bool ImportService::importOne(const EcgIrRecord& ir, const WfdbAdapter& wfdb,
     options.datasetVersion = request.datasetVersion;
     if (ir.membership.has_value()) options.subjectKey = ir.membership->subjectKey;
     if (!persistence.importRecord(ir, options, uri, &error)) {
+        // Откат только что опубликованного файла; ранее существующий не трогаем.
+        if (publishedNow) QFile::remove(uri);
         ++out->failed;
         *errors << ir.ref.sourceRecordKey + ": " + error;
         return false;
@@ -71,6 +74,7 @@ bool ImportService::importOne(const EcgIrRecord& ir, const WfdbAdapter& wfdb,
 bool ImportService::importBatch(const ImportRequest& request, ImportOutcome* out, QString* error)
 {
     if (out) *out = {};
+    m_cancel.store(false);
     if (request.datasetRoot.isEmpty() || !QDir(request.datasetRoot).exists()) {
         if (error) *error = "Корневая папка датасета не найдена";
         return false;
@@ -78,6 +82,7 @@ bool ImportService::importBatch(const ImportRequest& request, ImportOutcome* out
     const QString root = hdf5Root();
     WfdbAdapter wfdb;
     QStringList errors;
+    emit progress(0, 0, "Подготовка импорта");
 
     if (QFile::exists(request.datasetRoot + "/ptbxl_database.csv")) {
         if (request.ecgIds.isEmpty()) {
@@ -86,18 +91,29 @@ bool ImportService::importBatch(const ImportRequest& request, ImportOutcome* out
         }
         PtbxlAdapter adapter;
         QVector<EcgIrRecord> records;
-        QString msg;
-        if (!adapter.buildRecords(request.datasetRoot, request.ecgIds,
-                                  request.variant, request.start, request.count, &records, &msg)) {
-            if (error) *error = msg;
-            return false;
+        QStringList variants = request.variants.isEmpty() ? QStringList{"hr"} : request.variants;
+        for (const auto& variant : variants) {
+            if (m_cancel.load()) { if (out) out->cancelled = true; break; }
+            QVector<EcgIrRecord> part;
+            QString msg;
+            if (!adapter.buildRecords(request.datasetRoot, request.ecgIds, variant,
+                                      request.start, request.count, &part, &msg)) {
+                if (error) *error = msg;
+                return false;
+            }
+            records << part;
         }
         const int total = records.size();
         for (int i = 0; i < total; ++i) {
+            if (m_cancel.load()) {
+                if (out) out->cancelled = true;
+                break;
+            }
             const int before = out->failed;
             importOne(records[i], wfdb, request, root, out, &errors);
-            emit progress(i + 1, total, QString("Импорт %1: %2").arg(
-                records[i].ref.sourceRecordKey, out->failed == before ? "OK" : "ошибка"));
+            emit progress(i + 1, total, QString("Импорт %1 (%2): %3").arg(
+                records[i].ref.sourceRecordKey, records[i].signalList[0].representation,
+                out->failed == before ? "OK" : "ошибка"));
         }
     } else {
         if (request.wfdbRecords.isEmpty()) {
@@ -106,6 +122,10 @@ bool ImportService::importBatch(const ImportRequest& request, ImportOutcome* out
         }
         const int total = request.wfdbRecords.size();
         for (int i = 0; i < total; ++i) {
+            if (m_cancel.load()) {
+                if (out) out->cancelled = true;
+                break;
+            }
             QString err;
             const auto ir = wfdb.readRecord(request.wfdbRecords[i], request.start,
                                             request.start + request.count, &err,
@@ -120,6 +140,10 @@ bool ImportService::importBatch(const ImportRequest& request, ImportOutcome* out
         }
     }
     if (out) out->errors = errors;
+    if (out && out->cancelled) {
+        if (error) *error = "Импорт отменён пользователем";
+        return false;
+    }
     if (error) *error = errors.join("\n");
     return out && out->failed == 0;
 }

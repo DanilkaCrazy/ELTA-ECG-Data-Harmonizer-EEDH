@@ -91,6 +91,11 @@ private slots:
         QVERIFY(sql.contains("pg_constraint"));
         QVERIFY(sql.contains("'UNKNOWN'"));
         QVERIFY(sql.contains("elta_split_fold_consistency"));
+        QFile f5(root + "/005_signal_representation.sql");
+        QVERIFY(f5.open(QIODevice::ReadOnly));
+        const QString sql5 = QString::fromUtf8(f5.readAll());
+        QVERIFY(sql5.contains("ADD COLUMN IF NOT EXISTS representation TEXT"));
+        QVERIFY(sql5.contains("ecg_signal_representation_check"));
     }
 
     void test_legacy_schema_upgrade_on_postgres()

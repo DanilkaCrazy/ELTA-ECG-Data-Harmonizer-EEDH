@@ -139,7 +139,21 @@ public:
             m_analysis->setAnalysis(SignalAnalyzer().analyze(demoRecords.first()));
         if (m_state->mode == WorkspaceMode::Integrated) {
             QString err;
-            if (!m_realRepo.probe(&err)) m_state->backendError = err;
+            const auto status = m_workspaceRepo.checkStatus(&err);
+            if (status == WorkspaceStatus::Error) {
+                m_state->backendStatus = WorkspaceStatus::Error;
+                m_state->backendError = err;
+                m_state->mode = WorkspaceMode::Demo;
+                m_mode->setCurrentIndex(0);
+                QSettings s("ELTA", "DataStudio");
+                s.setValue("workspaceMode", 0);
+                statusBar()->showMessage("Реальный контур недоступен, включён демо-режим: " + err, 12000);
+                m_state->recentTasks.prepend("Ошибка подключения к PostgreSQL/HDF5: " + err);
+            } else {
+                m_state->backendStatus = status;
+                if (status == WorkspaceStatus::Empty)
+                    statusBar()->showMessage("Реальный каталог пуст — импортируйте записи", 8000);
+            }
         }
     }
 
@@ -149,12 +163,22 @@ public:
     void setWorkspaceMode(WorkspaceMode mode)
     {
         QString err;
-        if (mode == WorkspaceMode::Integrated && !m_realRepo.probe(&err)) {
-            m_state->backendError = err;
-            m_mode->setCurrentIndex(0);
-            QMessageBox::warning(this, "Реальные данные",
-                                 "Контур PostgreSQL/HDF5 недоступен: " + err + "\nОстаются демо-данные.");
-            return;
+        if (mode == WorkspaceMode::Integrated) {
+            const auto status = m_workspaceRepo.checkStatus(&err);
+            if (status == WorkspaceStatus::Error) {
+                m_state->backendStatus = WorkspaceStatus::Error;
+                m_state->backendError = err;
+                m_mode->setCurrentIndex(0);
+                statusBar()->showMessage("Контур PostgreSQL/HDF5 недоступен: " + err, 12000);
+                m_state->recentTasks.prepend("Ошибка подключения: " + err);
+                m_home->refresh();
+                return;
+            }
+            m_state->backendStatus = status;
+            if (status == WorkspaceStatus::Empty)
+                statusBar()->showMessage("Реальный каталог пуст — выполните импорт записей", 8000);
+        } else {
+            m_state->backendStatus = WorkspaceStatus::Connected;
         }
         m_state->mode = mode;
         m_state->backendError.clear();

@@ -88,6 +88,7 @@ EcgIrRecord PtbxlAdapter::buildFromMetadata(const QString& datasetRoot, const Pt
     signal.channelCount = wmeta.channels;
     signal.sampleCount = wmeta.channels > 0 ? qint64(block.values.size()) / wmeta.channels : 0;
     signal.nativeFs = wmeta.fs;
+    signal.representation = variant;
     signal.sampleRepresentation = SampleRepresentation::PhysicalFloat32;
     signal.origin = SignalOrigin::Source;
     signal.importFingerprint = makeImportFingerprint(datasetId,

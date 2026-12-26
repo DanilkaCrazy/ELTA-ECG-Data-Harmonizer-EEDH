@@ -67,6 +67,8 @@ def main() -> int:
             cur.execute(upgrade)
             cur.execute(upgrade)  # идемпотентность
             cur.execute(shadow_sql(os.path.join(migrations, "002_elta_extension.sql")))
+            cur.execute(shadow_sql(os.path.join(migrations, "005_signal_representation.sql")))
+            cur.execute(shadow_sql(os.path.join(migrations, "005_signal_representation.sql")))
 
             cur.execute(
                 """SELECT count(*) FROM information_schema.columns
@@ -82,6 +84,13 @@ def main() -> int:
                 (f"{SCHEMA}.ecg_split_membership",),
             )
             assert cur.fetchone()[0] == 0, "legacy patient UNIQUE still present"
+            cur.execute(
+                """SELECT count(*) FROM information_schema.columns
+                   WHERE table_schema=%s AND table_name='ecg_signal'
+                     AND column_name='representation' AND is_nullable='NO'""",
+                (SCHEMA,),
+            )
+            assert cur.fetchone()[0] == 1, "signal representation column missing after upgrade"
             cur.execute(
                 """SELECT count(*) FROM pg_trigger
                    WHERE tgrelid = to_regclass(%s)

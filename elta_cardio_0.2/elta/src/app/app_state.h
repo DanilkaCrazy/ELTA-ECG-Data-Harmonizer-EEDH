@@ -21,9 +21,11 @@ struct Profile {
 };
 
 enum class WorkspaceMode { Demo, Integrated };
+enum class WorkspaceStatus { Connected, Disconnected, Empty, Error };
 
 struct AppState {
     WorkspaceMode mode = WorkspaceMode::Demo;
+    WorkspaceStatus backendStatus = WorkspaceStatus::Disconnected;
     QString backendError;
     ScanResult lastScan;
     QVector<ProjectInfo> projects;

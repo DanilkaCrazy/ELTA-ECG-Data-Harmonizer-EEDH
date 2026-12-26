@@ -7,7 +7,9 @@
 #include "adapters/scan/scanner.h"
 #include "app/app_state.h"
 #include "app/import_service.h"
+#include "app/import_worker.h"
 #include <QSet>
+#include <QThread>
 #include <algorithm>
 
 class ImportPage : public QWidget
@@ -21,6 +23,7 @@ public:
           m_openRecord(std::move(openRecord)), m_importService(importService),
           m_onImportFinished(std::move(onImportFinished))
     {
+        qRegisterMetaType<ImportRequest>("ImportRequest");
         auto* root = new QVBoxLayout(this);
         root->setContentsMargins(24, 20, 24, 20);
         root->setSpacing(14);
@@ -54,8 +57,12 @@ public:
             const QString dir = QFileDialog::getExistingDirectory(this, "Корневая папка");
             if (!dir.isEmpty()) m_path->setText(dir);
         });
+        m_variant = new QComboBox;
+        m_variant->addItems({"500 Гц (hr)", "100 Гц (lr)", "Оба варианта (hr + lr)"});
+        m_variant->setToolTip("Представление сигнала PTB-XL для импорта");
         pathRow->addWidget(m_path, 1);
         pathRow->addWidget(browse);
+        pathRow->addWidget(m_variant);
         ui::cardLayout(pathCard)->addLayout(pathRow);
         ui::cardLayout(pathCard)->addWidget(ui::label("Рекурсивный поиск во вложенных папках: все уровни", "muted"));
         root->addWidget(pathCard);
@@ -127,6 +134,14 @@ public:
             m_status->setText("Демо-режим: отмечено записей: " + QString::number(n) +
                               ". Для реального импорта переключите «Реальные данные» в верхней панели.");
         });
+        m_cancelImport = new QPushButton("Отменить импорт");
+        m_cancelImport->setVisible(false);
+        connect(m_cancelImport, &QPushButton::clicked, this, [this] {
+            if (m_importWorker) m_importWorker->cancel();
+            m_cancelImport->setEnabled(false);
+            m_status->setText("Отмена импорта запрошена...");
+        });
+        footer->addWidget(m_cancelImport);
         footer->addWidget(m_import);
         root->addLayout(footer);
 
@@ -151,9 +166,16 @@ public:
         }
     }
 
+    ~ImportPage() override
+    {
+        if (m_importWorker) m_importWorker->cancel();
+        if (m_importThread) { m_importThread->quit(); m_importThread->wait(); }
+    }
+
     void refresh()
     {
         m_path->setText(m_state->rootPath);
+        m_variant->setEnabled(m_state->mode == WorkspaceMode::Integrated);
         m_delete->setEnabled(m_state->mode == WorkspaceMode::Demo);
         m_delete->setToolTip(m_state->mode == WorkspaceMode::Demo
                                  ? "Удалить выбранные из демо-проекта"
@@ -168,6 +190,7 @@ public:
 private:
     void startRealImport()
     {
+        if (m_importWorker) return; // защита от повторного запуска
         QString root = m_path->text().trimmed();
         if (root.isEmpty()) root = m_state->rootPath;
         if (root.isEmpty() || !QDir(root).exists()) {
@@ -199,7 +222,10 @@ private:
         if (ptbxl) {
             request.datasetName = "PTB-XL";
             request.datasetVersion = "1.0.3";
-            request.variant = "hr";
+            const int vi = m_variant->currentIndex();
+            request.variant = vi == 1 ? "lr" : "hr";
+            request.variants = vi == 0 ? QStringList{"hr"}
+                              : (vi == 1 ? QStringList{"lr"} : QStringList{"hr", "lr"});
             request.ecgIds = ecgIds.values().toVector();
             std::sort(request.ecgIds.begin(), request.ecgIds.end());
         } else {
@@ -211,25 +237,48 @@ private:
             QMessageBox::warning(this, "Импорт", "Не отмечено ни одной записи для импорта");
             return;
         }
-        if (auto* service = dynamic_cast<ImportService*>(m_importService)) {
-            connect(service, &ImportService::progress, this,
-                    [this](int done, int total, const QString& msg) {
-                        m_status->setText(QString("Импорт %1/%2: %3").arg(done).arg(total).arg(msg));
-                        QCoreApplication::processEvents();
-                    }, Qt::UniqueConnection);
+        auto* service = dynamic_cast<ImportService*>(m_importService);
+        if (!service) {
+            QMessageBox::warning(this, "Импорт", "Сервис импорта недоступен");
+            return;
         }
-        QApplication::setOverrideCursor(Qt::WaitCursor);
-        ImportOutcome outcome;
-        QString error;
-        const bool ok = m_importService->importBatch(request, &outcome, &error);
-        QApplication::restoreOverrideCursor();
-        m_state->recentTasks.prepend(QString("Импорт %1: %2 записей, ошибок %3")
-                                         .arg(request.datasetName).arg(outcome.imported).arg(outcome.failed));
-        m_status->setText(ok ? QString("Импортировано в PostgreSQL/HDF5: %1 записей").arg(outcome.imported)
-                             : QString("Импорт завершён с ошибками: %1").arg(error));
-        if (outcome.failed > 0)
-            QMessageBox::warning(this, "Импорт", outcome.errors.mid(0, 5).join("\n"));
-        if (m_onImportFinished) m_onImportFinished();
+        m_importThread = new QThread(this);
+        m_importWorker = new ImportWorker(service);
+        m_importWorker->moveToThread(m_importThread);
+        connect(m_importThread, &QThread::finished, m_importWorker, &QObject::deleteLater);
+        connect(m_importWorker, &ImportWorker::progress, this,
+                [this](int done, int total, const QString& msg) {
+                    m_status->setText(QString("Импорт %1/%2: %3").arg(done).arg(total).arg(msg));
+                });
+        QMetaObject::Connection finishedConn;
+        finishedConn = connect(m_importWorker, &ImportWorker::finished, this,
+                [this, &finishedConn](bool ok, int imported, int failed, bool cancelled,
+                       const QStringList& errors, const QString& error) {
+                    m_import->setEnabled(true);
+                    m_cancelImport->setVisible(false);
+                    m_cancelImport->setEnabled(true);
+                    m_state->recentTasks.prepend(QString("Импорт: %1 записей, ошибок %2%3")
+                        .arg(imported).arg(failed).arg(cancelled ? ", отменён" : ""));
+                    m_status->setText(cancelled ? "Импорт отменён"
+                        : (ok ? QString("Импортировано в PostgreSQL/HDF5: %1 записей").arg(imported)
+                              : QString("Импорт завершён с ошибками: %1").arg(error)));
+                    if (failed > 0 && !cancelled)
+                        QMessageBox::warning(this, "Импорт", errors.mid(0, 5).join("\n"));
+                    disconnect(finishedConn);
+                    m_importThread->quit();
+                    m_importThread->wait();
+                    m_importThread->deleteLater();
+                    m_importThread = nullptr;
+                    m_importWorker = nullptr;
+                    if (m_onImportFinished) m_onImportFinished();
+                });
+        m_import->setEnabled(false);
+        m_cancelImport->setVisible(true);
+        m_cancelImport->setEnabled(true);
+        m_status->setText("Асинхронный импорт запущен...");
+        m_importThread->start();
+        QMetaObject::invokeMethod(m_importWorker, "start", Qt::QueuedConnection,
+                                  Q_ARG(ImportRequest, request));
     }
 
 private:
@@ -306,8 +355,11 @@ private:
     IImportService* m_importService;
     std::function<void()> m_onImportFinished;
     QLineEdit* m_path;
+    QComboBox* m_variant;
     QPushButton* m_scan;
-    QPushButton *m_import, *m_delete;
+    QPushButton *m_import, *m_delete, *m_cancelImport;
+    QThread* m_importThread = nullptr;
+    ImportWorker* m_importWorker = nullptr;
     QLabel *m_files, *m_groups, *m_unknown, *m_status;
     QButtonGroup* m_filters;
     QTableWidget* m_table;

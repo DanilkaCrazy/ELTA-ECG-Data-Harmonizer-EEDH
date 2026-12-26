@@ -12,6 +12,7 @@ public:
 
     QVector<EcgRecord> records() const override;
     QVector<RecordSummary> summaries() const override;
+    bool fetchSummaries(QVector<RecordSummary>* out, QString* error) const;
     QVector<DatasetInfo> datasets() const override;
     bool loadSignal(const QString& key, EcgRecord* out, QString* error) const override;
     bool removeByKey(const QString& key) override;

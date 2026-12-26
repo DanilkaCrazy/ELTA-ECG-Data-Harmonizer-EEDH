@@ -101,3 +101,58 @@ bool writeSignalToHdf5(const EcgIrRecord& ir, const SignalBlock& block,
     }
     return true;
 }
+
+bool verifyHdf5File(const QString& h5Path, int channelCount, qint64 sampleCount,
+                    const std::optional<double>& nativeFs, QString* error)
+{
+    if (!QFile::exists(h5Path)) {
+        if (error) *error = "HDF5-файл отсутствует: " + h5Path;
+        return false;
+    }
+    QProcess verifier;
+    verifier.start("python", {QStringLiteral(ELTA_HDF5_VERIFY_SCRIPT), h5Path,
+                              QString::number(channelCount), QString::number(sampleCount),
+                              nativeFs.has_value() ? QString::number(*nativeFs, 'g', 17) : "nan"});
+    if (!verifier.waitForFinished(60000)) {
+        verifier.kill(); verifier.waitForFinished(1000);
+        if (error) *error = "Таймаут проверки HDF5";
+        return false;
+    }
+    if (verifier.exitCode() != 0) {
+        if (error) *error = QString::fromUtf8(verifier.readAllStandardError()).trimmed();
+        return false;
+    }
+    return true;
+}
+
+bool publishHdf5Atomically(const EcgIrRecord& ir, const SignalBlock& block,
+                           const QString& finalPath, bool* publishedNow, QString* error)
+{
+    if (publishedNow) *publishedNow = false;
+    if (ir.signalList.empty()) { if (error) *error = "ECG-IR не содержит сигнала"; return false; }
+    const auto& sig = ir.signalList.front();
+    if (QFile::exists(finalPath)) {
+        if (verifyHdf5File(finalPath, sig.channelCount, sig.sampleCount, sig.nativeFs, error))
+            return true;
+        // Повреждённый или неполный файл из ранее прерванного импорта:
+        // удаляем только собственное производное хранилище.
+        QFile::remove(finalPath);
+    }
+    const QString tmp = finalPath + ".tmp.h5";
+    QFile::remove(tmp);
+    if (!writeSignalToHdf5(ir, block, tmp, error)) {
+        QFile::remove(tmp);
+        return false;
+    }
+    if (!verifyHdf5File(tmp, sig.channelCount, sig.sampleCount, sig.nativeFs, error)) {
+        QFile::remove(tmp);
+        return false;
+    }
+    if (!QFile::rename(tmp, finalPath)) {
+        if (error) *error = "Не удалось атомарно опубликовать HDF5: " + finalPath;
+        QFile::remove(tmp);
+        return false;
+    }
+    if (publishedNow) *publishedNow = true;
+    return true;
+}

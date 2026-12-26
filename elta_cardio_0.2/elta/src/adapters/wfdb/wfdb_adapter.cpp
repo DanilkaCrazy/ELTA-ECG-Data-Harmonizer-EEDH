@@ -143,6 +143,7 @@ EcgIrRecord WfdbAdapter::readRecord(const QString& recordPath, qint64 start, qin
     signal.channelCount = meta.channels;
     signal.sampleCount = end - start;
     signal.nativeFs = meta.fs;
+    signal.representation = "native";
     signal.sampleRepresentation = SampleRepresentation::PhysicalFloat32;
     signal.origin = SignalOrigin::Source;
     signal.importFingerprint = makeImportFingerprint(record.ref.datasetId, record.ref.sourceRecordKey,

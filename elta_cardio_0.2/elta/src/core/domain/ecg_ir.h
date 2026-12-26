@@ -51,6 +51,7 @@ struct EcgSignal {
     int channelCount = 0;
     qint64 sampleCount = 0;
     std::optional<double> nativeFs;
+    QString representation;          // "hr" / "lr" / "native" / "derived"
     SampleRepresentation sampleRepresentation = SampleRepresentation::PhysicalFloat32;
     SignalOrigin origin = SignalOrigin::Source;
     QString axisOrder = "channel,sample";

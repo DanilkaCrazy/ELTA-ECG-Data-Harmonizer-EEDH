@@ -30,3 +30,13 @@ struct SignalBlock;
 // Записывает реальный блок float32 [channels, samples] в HDF5 по контракту.
 bool writeSignalToHdf5(const EcgIrRecord& ir, const SignalBlock& block,
                        const QString& h5Path, QString* error = nullptr);
+
+// Проверка целостности существующего HDF5 (форма, dtype, fs, конечность отсчётов).
+bool verifyHdf5File(const QString& h5Path, int channelCount, qint64 sampleCount,
+                    const std::optional<double>& nativeFs, QString* error = nullptr);
+
+// Атомарная публикация: tmp -> verify -> rename. Возвращает true, если файл
+// был создан/перезаписан (false — существующий-file прошёл проверку).
+bool publishHdf5Atomically(const EcgIrRecord& ir, const SignalBlock& block,
+                           const QString& finalPath, bool* publishedNow,
+                           QString* error = nullptr);

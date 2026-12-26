@@ -42,7 +42,12 @@ def inspect(record: str, out: str) -> int:
 
 
 def read_signal_block(record: str, start: int, count: int, out: str) -> int:
-    r = wfdb.rdrecord(record, sampfrom=start, sampto=start + count, physical=True)
+    # WFDB 5.x требует sampto <= sig_len; для коротких представлений (PTB-XL lr)
+    # обрезаем запрошенный блок до реальной длины сигнала.
+    sig_len = int(wfdb.rdheader(record).sig_len)
+    start = max(0, min(start, sig_len))
+    end = min(start + max(0, count), sig_len)
+    r = wfdb.rdrecord(record, sampfrom=start, sampto=end, physical=True)
     array = np.asarray(r.p_signal, dtype="<f4")  # [samples, channels]
     transposed = np.ascontiguousarray(array.T)   # [channels, samples] — явное преобразование
     transposed.tofile(out)

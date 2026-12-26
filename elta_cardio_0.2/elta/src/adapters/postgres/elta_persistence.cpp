@@ -77,6 +77,7 @@ bool EltaPersistence::importRecord(const EcgIrRecord& record, const PersistenceO
     o["channel_count"] = signal.channelCount;
     o["sample_count"] = signal.sampleCount;
     o["native_fs_hz"] = signal.nativeFs.has_value() ? QJsonValue(*signal.nativeFs) : QJsonValue::Null;
+    o["representation"] = signal.representation.isEmpty() ? QString("native") : signal.representation;
     o["sample_representation"] = toDbString(signal.sampleRepresentation);
     o["origin"] = toDbString(signal.origin);
     o["axis_order"] = signal.axisOrder;

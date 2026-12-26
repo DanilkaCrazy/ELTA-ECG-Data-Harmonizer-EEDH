@@ -22,6 +22,7 @@ public:
 
     bool isIntegrated() const { return m_state->mode == WorkspaceMode::Integrated; }
     QString backendError() const { return m_state->backendError; }
+    WorkspaceStatus checkStatus(QString* error = nullptr) const;
 
 private:
     IRecordRepository* active() const;

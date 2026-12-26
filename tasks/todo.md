@@ -45,6 +45,15 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Транзакционность через psycopg `with connect()`; идемпотентность по import_fingerprint + детерминированные ID аннотаций/provenance
 - [x] Интеграционный тест против реальной PostgreSQL 15 (локальный кластер, env PG*)
 
+## Этап 2.1 — GUI Integration Hardening (2026-12-26)
+- [x] Асинхронный импорт: `ImportWorker`/`QThread`, queued-прогресс, отмена (`ImportService::cancel`), защита от повторного запуска, корректное завершение потока при закрытии страницы
+- [x] Атомарная публикация HDF5: `publishHdf5Atomically` (tmp → `hdf5_verify.py` → rename), проверка существующего файла, восстановление после повреждения/обрыва, откат файла при ошибке PostgreSQL
+- [x] Идентичность сигнала независимо от аннотаций: миграция `005_signal_representation.sql` (`ecg_signal.representation` + backfill из payload), `EcgSignal::representation`, `workspace_catalog.py` без подзапроса к аннотациям
+- [x] Раздельные KPI: `DatasetInfo::recordCount` (уникальные ЭКГ) и `signalCount` (представления); главная показывает обе колонки
+- [x] Выбор представления PTB-XL в GUI: 500 Гц (hr) / 100 Гц (lr) / оба; `ImportRequest::variants` и смешанный импорт в `ImportService`; `wfdb_adapter.py` обрезает `sampto` до `sig_len`
+- [x] Состояния рабочего пространства `Connected/Disconnected/Empty/Error`: `WorkspaceRepository::checkStatus()`, различение пустого каталога и ошибки БД, автоматический откат в демо при недоступном контуре на старте, отображение ошибки в главной и statusBar
+- [x] Регрессия: 26 наборов тестов, 0 failures (включая отмену импорта, повреждённый HDF5, повторный импорт, hr+lr, недоступную БД, миграцию 005)
+
 ## Этап 2 — GUI architecture / подключение к реальному контуру (2026-12-25)
 - [x] `ports/ports.h`: `RecordSummary`, `DatasetInfo`, `ImportRequest`, `ImportOutcome`, `IImportService`; `IRecordRepository::summaries/datasets/loadSignal` (без загрузки всех массивов в память)
 - [x] `adapters/postgres/real_record_repository.{h,cpp}` + `python/workspace_catalog.py`: каталог из `elta.*`, сигналы из HDF5, удаление из БД, фильтр по датасету

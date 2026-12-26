@@ -1,9 +1,15 @@
 #include <QtTest>
 #include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QDataStream>
 #include <cmath>
 #include "app/import_service.h"
+#include "adapters/wfdb/wfdb_adapter.h"
+#include "app/workspace_repository.h"
+#include "adapters/demo/demo_provider.h"
 #include "adapters/postgres/elta_persistence.h"
 #include "adapters/postgres/real_record_repository.h"
+#include "storage/hdf5/hdf5_contract.h"
 
 class WorkspaceServiceTest : public QObject
 {
@@ -32,7 +38,7 @@ private slots:
         QVERIFY2(service.importBatch(request, &outcome, &error), qPrintable(error));
         QCOMPARE(outcome.imported, 3);
         QCOMPARE(outcome.failed, 0);
-        QCOMPARE(spy.count(), 3);
+        QCOMPARE(spy.count(), 4); // 0-й сигнал "Подготовка" + 3 записи
 
         RealRecordRepository repo;
         repo.setDatasetFilter("PTB-XL service");
@@ -106,6 +112,146 @@ private slots:
         QCOMPARE(loaded.channels.size(), 2);
         QCOMPARE(loaded.channels[0].canonicalLead, QString("MLII"));
         QCOMPARE(loaded.signal.channels[0].size(), 3600);
+#endif
+    }
+
+    void test_ptbxl_both_variants_and_unique_record_counts()
+    {
+#if !defined(ELTA_PTBXL_ROOT)
+        QSKIP("PTB-XL 1.0.3 not available");
+#else
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        EltaPersistence persistence;
+        QString error;
+        QVERIFY2(persistence.clean("PTB-XL variants", &error), qPrintable(error));
+
+        ImportService service;
+        ImportRequest request;
+        request.datasetRoot = QStringLiteral(ELTA_PTBXL_ROOT);
+        request.datasetName = "PTB-XL variants";
+        request.datasetVersion = "1.0.3";
+        request.ecgIds = {1, 12, 200};
+        request.variants = {"hr", "lr"};
+        request.start = 0;
+        request.count = 5000;
+        ImportOutcome outcome;
+        QVERIFY2(service.importBatch(request, &outcome, &error), qPrintable(error));
+        QCOMPARE(outcome.imported, 6);
+
+        RealRecordRepository repo;
+        repo.setDatasetFilter("PTB-XL variants");
+        const auto list = repo.summaries();
+        QCOMPARE(list.size(), 6);
+        QSet<QString> keys;
+        QSet<QString> records;
+        for (const auto& s : list) {
+            keys << s.sourceKey;
+            records << s.sourceRecordKey;
+            QVERIFY(s.representation == "hr" || s.representation == "lr");
+            QVERIFY(s.storageAvailable);
+            QVERIFY2(verifyHdf5File(s.storageUri, s.channelCount, s.sampleCount, s.nativeFs, &error),
+                     qPrintable(error));
+        }
+        QVERIFY(keys.contains("PTB-XL variants|1|hr"));
+        QVERIFY(keys.contains("PTB-XL variants|1|lr"));
+        const auto datasets = repo.datasets();
+        QCOMPARE(datasets.size(), 1);
+        QCOMPARE(datasets.first().recordCount, 3);   // 3 уникальные ЭКГ
+        QCOMPARE(datasets.first().signalCount, 6);   // 6 представлений
+
+        // Повторный импорт не создаёт дубликатов.
+        QVERIFY2(service.importBatch(request, &outcome, &error), qPrintable(error));
+        QCOMPARE(repo.summaries().size(), 6);
+
+        EcgRecord loaded;
+        QVERIFY2(repo.loadSignal("PTB-XL variants|1|lr", &loaded, &error), qPrintable(error));
+        QCOMPARE(loaded.signal.nativeFs, 100.0);
+        QCOMPARE(loaded.channels.size(), 12);
+        QCOMPARE(loaded.signal.channels.first().size(), 1000);
+#endif
+    }
+
+    void test_atomic_hdf5_publication_and_corruption_recovery()
+    {
+        QTemporaryDir dir;
+        EcgIrRecord ir;
+        ir.ref.sourceRecordKey = "ATOMIC1";
+        ir.ref.adapterVersion = "PTBXLAdapter-1.0.3";
+        EcgSignal sig;
+        sig.channelCount = 2;
+        sig.sampleCount = 100;
+        sig.nativeFs = 500.0;
+        sig.representation = "hr";
+        ir.signalList.push_back(sig);
+        for (int c = 0; c < 2; ++c) {
+            EcgChannel ch;
+            ch.channelIndex = c;
+            ch.canonicalLead = c == 0 ? "I" : "II";
+            ch.unit = "mV";
+            ch.gain = 1000.0;
+            ch.adcZero = 0.0;
+            ir.channels.push_back(ch);
+        }
+        SignalBlock block;
+        block.channels = 2;
+        block.count = 100;
+        for (int i = 0; i < 200; ++i) block.values << float(i) * 0.001f;
+
+        QString error;
+        const QString path = dir.path() + "/atomic.h5";
+        bool published = false;
+        QVERIFY2(publishHdf5Atomically(ir, block, path, &published, &error), qPrintable(error));
+        QVERIFY(published);
+        QVERIFY(verifyHdf5File(path, 2, 100, 500.0, &error));
+
+        // Повторная публикация целого файла не перезаписывает его.
+        QVERIFY2(publishHdf5Atomically(ir, block, path, &published, &error), qPrintable(error));
+        QVERIFY(!published);
+
+        // Имитация аварийно оборванной записи: обрезаем файл.
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(QByteArray("broken"));
+        f.close();
+        QVERIFY(!verifyHdf5File(path, 2, 100, 500.0, &error));
+        QVERIFY2(publishHdf5Atomically(ir, block, path, &published, &error), qPrintable(error));
+        QVERIFY(published);
+        QVERIFY(verifyHdf5File(path, 2, 100, 500.0, &error));
+        QVERIFY(!QFile::exists(path + ".tmp.h5"));
+    }
+
+    void test_import_cancel_and_backend_error_state()
+    {
+#if !defined(ELTA_PTBXL_ROOT)
+        QSKIP("PTB-XL 1.0.3 not available");
+#else
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        ImportService service;
+        QString error;
+        QObject::connect(&service, &ImportService::progress, &service, [&service](int done, int, const QString&) {
+            if (done >= 1) service.cancel();
+        });
+        ImportRequest request;
+        request.datasetRoot = QStringLiteral(ELTA_PTBXL_ROOT);
+        request.datasetName = "PTB-XL cancel";
+        request.datasetVersion = "1.0.3";
+        for (int i = 1; i <= 10; ++i) request.ecgIds << i;
+        ImportOutcome outcome;
+        QVERIFY(!service.importBatch(request, &outcome, &error));
+        QVERIFY(outcome.cancelled);
+        QVERIFY(outcome.imported < 10);
+
+        // Пустой каталог и ошибка подключения — разные состояния.
+        DemoRecordRepository demo;
+        RealRecordRepository real;
+        QSharedPointer<AppState> state = QSharedPointer<AppState>::create();
+        WorkspaceRepository workspace(&demo, &real, state);
+        QVERIFY(workspace.checkStatus(&error) != WorkspaceStatus::Error);
+        RealRecordRepository broken(QStringLiteral("C:/nonexistent/elta_workspace_catalog.py"));
+        WorkspaceRepository brokenWorkspace(&demo, &broken, state);
+        state->mode = WorkspaceMode::Integrated;
+        QCOMPARE(brokenWorkspace.checkStatus(&error), WorkspaceStatus::Error);
+        QVERIFY(!error.isEmpty());
 #endif
     }
 };

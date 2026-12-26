@@ -30,8 +30,8 @@ struct DatasetInfo {
     QString name;
     QString version;
     QString adapterVersion;
-    int records = 0;
-    int signalCount = 0;
+    int recordCount = 0;   // уникальные исходные записи (dataset, source_record_key)
+    int signalCount = 0;   // сохранённые представления сигналов
     QString status = "READY";
 };
 
@@ -40,6 +40,7 @@ struct ImportRequest {
     QString datasetName;
     QString datasetVersion;
     QString variant = "hr";
+    QStringList variants = {"hr"};  // PTB-XL: "hr", "lr" или оба
     QVector<int> ecgIds;
     QStringList wfdbRecords;
     qint64 start = 0;
@@ -50,9 +51,12 @@ struct ImportOutcome {
     int imported = 0;
     int skipped = 0;
     int failed = 0;
+    bool cancelled = false;
     QStringList errors;
     QStringList importedKeys;
 };
+
+Q_DECLARE_METATYPE(ImportRequest)
 
 class IImportService {
 public:
@@ -82,14 +86,17 @@ public:
     virtual QVector<DatasetInfo> datasets() const
     {
         QHash<QString, DatasetInfo> map;
+        QSet<QString> uniqueRecords;
         for (const auto& s : summaries()) {
             auto& d = map[s.datasetName];
             if (d.name.isEmpty()) d.name = s.datasetName;
             d.version = s.datasetVersion;
             d.adapterVersion = s.adapterVersion;
-            ++d.records;
             ++d.signalCount;
+            uniqueRecords.insert(s.datasetName + "|" + s.sourceRecordKey);
         }
+        for (const auto& key : uniqueRecords)
+            map[key.section('|', 0, 0)].recordCount++;
         return map.values().toVector();
     }
     virtual bool loadSignal(const QString& key, EcgRecord* out, QString* error) const

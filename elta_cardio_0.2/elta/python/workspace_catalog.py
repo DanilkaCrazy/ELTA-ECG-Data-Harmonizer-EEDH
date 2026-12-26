@@ -17,13 +17,12 @@ LIST_SQL = """
 SELECT d.source_name, d.dataset_version, r.source_record_key, r.subject_key,
        r.source_sha256, r.adapter_version,
        s.signal_id, s.storage_uri, s.channel_count, s.sample_count,
-       s.native_fs_hz, s.import_fingerprint,
+       s.native_fs_hz, s.import_fingerprint, s.representation,
        (SELECT count(*) FROM elta.ecg_annotation a WHERE a.signal_id = s.signal_id) AS annotations,
        (SELECT count(*) FROM elta.ecg_annotation a WHERE a.signal_id = s.signal_id
           AND a.annotation_level = 'RECORD') AS record_level,
        (SELECT count(*) FROM elta.ecg_provenance p WHERE p.entity_id::uuid = s.signal_id) AS provenance,
-       COALESCE((SELECT a.source_payload->>'variant' FROM elta.ecg_annotation a
-          WHERE a.signal_id = s.signal_id AND a.source_payload ? 'variant' LIMIT 1), '') AS representation,
+       COALESCE(s.representation, 'native') AS representation,
        COALESCE((SELECT a.mapping_status FROM elta.ecg_annotation a
           WHERE a.signal_id = s.signal_id
           ORDER BY CASE a.mapping_status

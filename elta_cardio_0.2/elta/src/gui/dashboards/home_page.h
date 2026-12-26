@@ -59,7 +59,13 @@ public:
         if (m_state->projects.isEmpty()) {
             m_state->projects << ProjectInfo{"ЭЛТА-Кардио", "Исследовательский проект по ЭКГ", 0, true};
         }
-        const int summaryCount = m_repo ? m_repo->summaries().size() : 0;
+        int summaryCount = 0;
+        if (m_repo) {
+            QSet<QString> uniqueRecords;
+            for (const auto& s : m_repo->summaries())
+                uniqueRecords.insert(s.datasetName + "|" + s.sourceRecordKey);
+            summaryCount = uniqueRecords.size();
+        }
         for (int i = 0; i < m_state->projects.size(); ++i) {
             const auto& project = m_state->projects[i];
             auto* c = ui::card();
@@ -85,7 +91,7 @@ public:
         bottom->setSpacing(12);
         auto* datasets = ui::card();
         ui::cardLayout(datasets)->addWidget(ui::label("Подключённые датасеты", "section"));
-        m_datasets = ui::grid({"Название", "Путь", "Записи", "Статус"});
+        m_datasets = ui::grid({"Название", "Путь", "Записи", "Сигналы", "Статус"});
         ui::cardLayout(datasets)->addWidget(m_datasets);
         auto* tasks = ui::card();
         ui::cardLayout(tasks)->addWidget(ui::label("Последние задачи и проверки", "section"));
@@ -102,8 +108,10 @@ public:
         const auto summaries = m_repo ? m_repo->summaries() : QVector<RecordSummary>{};
         const auto datasets = m_repo ? m_repo->datasets() : QVector<DatasetInfo>{};
         const bool integrated = m_state->mode == WorkspaceMode::Integrated;
+        int uniqueRecords = 0;
+        for (const auto& d : datasets) uniqueRecords += d.recordCount;
         m_kpis[0]->setText(QString::number(m_state->projects.size()));
-        m_kpis[1]->setText(QString::number(summaries.size()));
+        m_kpis[1]->setText(QString::number(integrated ? uniqueRecords : summaries.size()));
         m_kpis[2]->setText(QString::number(datasets.size()));
         int issues = 0;
         if (integrated) {
@@ -121,11 +129,16 @@ public:
             QString uri = "demo://" + d.name;
             for (const auto& s : summaries)
                 if (s.datasetName == d.name && !s.storageUri.isEmpty()) { uri = s.storageUri; break; }
-            ui::setRow(m_datasets, row, {d.name, uri, QString::number(d.signalCount),
+            ui::setRow(m_datasets, row, {d.name, uri, QString::number(d.recordCount),
+                                         QString::number(d.signalCount),
                                          integrated ? "Импортирован" : "Демо"});
         }
         m_tasks->clear();
-        if (m_state->recentTasks.isEmpty())
+        if (integrated && m_state->backendStatus == WorkspaceStatus::Error)
+            m_tasks->addItem("Нет связи с хранилищем: " + m_state->backendError);
+        if (integrated && m_state->backendStatus == WorkspaceStatus::Empty)
+            m_tasks->addItem("Каталог пуст — импортируйте записи в разделе «Библиотека записей»");
+        if (m_state->recentTasks.isEmpty() && m_tasks->count() == 0)
             m_tasks->addItem("Задач пока нет — запустите сканирование в разделе «Библиотека записей»");
         else
             m_tasks->addItems(m_state->recentTasks);
