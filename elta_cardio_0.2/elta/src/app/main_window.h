@@ -202,6 +202,7 @@ public:
         QSettings s("ELTA", "DataStudio");
         s.setValue("workspaceMode", mode == WorkspaceMode::Integrated ? 1 : 0);
         m_import->refresh();
+        m_station->setDefaultAllLeads(mode == WorkspaceMode::Integrated);
         m_station->refresh();
         m_processing->refresh();
         m_home->refresh();

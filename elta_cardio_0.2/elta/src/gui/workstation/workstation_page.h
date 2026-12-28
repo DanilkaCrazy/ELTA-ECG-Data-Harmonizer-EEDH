@@ -63,10 +63,12 @@ public:
         m_grid = new QCheckBox("Сетка ЭКГ");
         m_grid->setChecked(true);
         m_allLeads = new QCheckBox("Все отведения");
+        m_allLeads->setChecked(false);
         connect(m_allLeads, &QCheckBox::toggled, this, [this](bool on) {
             m_view->setShowAllLeads(on);
             if (on) m_view->verticalScales.clear();
         });
+        if (m_allLeads->isChecked()) m_view->setShowAllLeads(true);
         top->addWidget(add); top->addWidget(save); top->addWidget(m_play); top->addWidget(m_stop);
         top->addWidget(m_delete); top->addWidget(m_speed); top->addWidget(m_position);
         top->addWidget(m_grid); top->addWidget(m_allLeads); top->addStretch();
@@ -259,11 +261,17 @@ public:
         reloadPool();
         // При старте не показываем модальные ошибки и не загружаем записи
         // с отсутствующим HDF5 (например, после очистки временных файлов).
-        for (int i = 0; i < 3 && i < m_summaries.size(); ++i)
-            if (m_summaries[i].storageAvailable) addByKey(m_summaries[i].sourceKey);
+        const int initialTracks = m_state->mode == WorkspaceMode::Integrated ? 1 : 3;
+        for (int i = 0; i < m_summaries.size() && m_tracks.size() < initialTracks; ++i)
+            if (m_summaries[i].storageAvailable) addByKey(m_summaries[i].sourceKey, true);
     }
 
     void refresh() { reloadPool(); }
+    void setDefaultAllLeads(bool on)
+    {
+        m_allLeads->setChecked(on);
+        m_view->setShowAllLeads(on);
+    }
     void openPath(const QString& path)
     {
         const QString key = QFile::exists(path) ? QFileInfo(path).completeBaseName() : path;
@@ -303,7 +311,7 @@ private:
         }
     }
 
-    void addByKey(const QString& key)
+    void addByKey(const QString& key, bool silent = false)
     {
         if (m_tracks.size() >= 6) return;
         EcgRecord r;
@@ -312,13 +320,13 @@ private:
         } else if (m_state->mode == WorkspaceMode::Integrated) {
             QString error;
             if (!readWindow(key, &r, &error)) {
-                QMessageBox::warning(this, "Загрузка записи", error);
+                if (!silent) QMessageBox::warning(this, "Загрузка записи", error);
                 return;
             }
         } else {
             QString error;
             if (!m_repo || !m_repo->loadSignal(key, &r, &error)) {
-                QMessageBox::warning(this, "Загрузка записи", error.isEmpty() ? "Не удалось загрузить сигнал" : error);
+                if (!silent) QMessageBox::warning(this, "Загрузка записи", error.isEmpty() ? "Не удалось загрузить сигнал" : error);
                 return;
             }
         }
