@@ -45,6 +45,15 @@ Plan: `tasks/plan.md` · Spec: `docs/superpowers/specs/2026-12-17-ecg-ir-omop-co
 - [x] Транзакционность через psycopg `with connect()`; идемпотентность по import_fingerprint + детерминированные ID аннотаций/provenance
 - [x] Интеграционный тест против реальной PostgreSQL 15 (локальный кластер, env PG*)
 
+## Этап 3 — ECG Workstation 2.0: фундамент (2026-12-28)
+- [x] Корректный антиалиасинг в `resampler.cpp`: windowed-sinc FIR (окно Ханна) перед интерполяцией; тест подавления тона 180 Гц при понижении 500→250 Гц (>20 дБ) и сохранения полосы 10 Гц
+- [x] `python/derived_signal.py`: производный сигнал + `ecg_processing_run` + `ecg_channel` + `ecg_provenance` в одной транзакции PostgreSQL; неизменяемость исходного сигнала
+- [x] `DerivedSignalService`: оконное чтение → ресемплинг → атомарная публикация HDF5 с проверкой SHA → регистрация + журнал публикации; идемпотентность
+- [x] `SignalProcessingPage` в интегрированном режиме асинхронно создаёт производный сигнал через QtConcurrent и обновляет каталог
+- [x] Оконное чтение в рабочей станции: `EcgRecord::windowOffsetSamples/totalSamples`, `TrackView` с 12 отведениями и независимыми масштабами, подгрузка видимого окна при прокрутке/зуме (debounce 120 мс)
+- [x] Реальный QC: `real_qc_engine.{h,cpp}` ((fs, число отведений, длительность, NaN, flatline, насыщение, пропуски, мин. СКО), `QcService` по окнам из HDF5, подключён к `QcDashboard` вместо `nullptr`
+- [x] Регрессия: 26 наборов тестов, 0 failures
+
 ## Этап 2.2 — Reliability & Data Integrity (2026-12-26)
 - [x] `ImportPage`: устранён захват `finishedConn` по ссылке на локальную переменную; ограниченное завершение `QThread` в деструкторе
 - [x] Устранена гонка отмены: сброс флага до запуска потока (`resetCancel()`), проверки отмены на этапах подготовки, чтения, публикации и регистрации

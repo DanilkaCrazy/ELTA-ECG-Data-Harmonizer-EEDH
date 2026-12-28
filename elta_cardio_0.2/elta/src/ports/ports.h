@@ -6,6 +6,7 @@ struct RecordSummary {
     QString sourceKey;        // ключ GUI: "dataset|record|variant"
     QString datasetName;
     QString datasetVersion;
+    QString signalId;         // устойчивый UUID elta.ecg_signal
     QString sourceRecordId;   // устойчивый UUID elta.ecg_source_record
     QString sourceRecordKey;  // исходный идентификатор записи (ecg_id / record name)
     QString subjectKey;

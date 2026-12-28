@@ -5,6 +5,8 @@
 #include "gui/workstation/workstation.h"
 #include "gui/common/charts.h"
 #include "ports/ports.h"
+#include "ports/signal_storage.h"
+#include "adapters/storage/hdf5_signal_storage.h"
 #include "app/app_state.h"
 #include "analysis/signal/resampler.h"
 #include <functional>
@@ -16,12 +18,17 @@ class DropTrackView : public TrackView
 public:
     std::function<void(const QString&)> onDrop;
     std::function<void()> onCursor;
+    std::function<void()> onViewChanged;
     DropTrackView() { setAcceptDrops(true); }
     void mousePressEvent(QMouseEvent* e) override {
         TrackView::mousePressEvent(e);
         if (onCursor) onCursor();
     }
 protected:
+    void wheelEvent(QWheelEvent* e) override {
+        TrackView::wheelEvent(e);
+        if (onViewChanged) onViewChanged();
+    }
     void dragEnterEvent(QDragEnterEvent* e) override {
         if (e->mimeData()->hasText()) e->acceptProposedAction();
     }
@@ -55,8 +62,14 @@ public:
         m_position = ui::label("00:00.000");
         m_grid = new QCheckBox("Сетка ЭКГ");
         m_grid->setChecked(true);
+        m_allLeads = new QCheckBox("Все отведения");
+        connect(m_allLeads, &QCheckBox::toggled, this, [this](bool on) {
+            m_view->setShowAllLeads(on);
+            if (on) m_view->verticalScales.clear();
+        });
         top->addWidget(add); top->addWidget(save); top->addWidget(m_play); top->addWidget(m_stop);
-        top->addWidget(m_delete); top->addWidget(m_speed); top->addWidget(m_position); top->addWidget(m_grid); top->addStretch();
+        top->addWidget(m_delete); top->addWidget(m_speed); top->addWidget(m_position);
+        top->addWidget(m_grid); top->addWidget(m_allLeads); top->addStretch();
         root->addLayout(top);
 
         auto* body = new QHBoxLayout;
@@ -183,7 +196,18 @@ public:
         });
         m_view->onCursor = [this] { updatePosition(); };
         connect(m_grid, &QCheckBox::toggled, this, [this](bool on) { m_view->grid = on; m_view->update(); });
-        connect(m_scroll, &QScrollBar::valueChanged, this, [this](int v) { m_view->setStart(v / 10.0); });
+        m_windowTimer = new QTimer(this);
+        m_windowTimer->setSingleShot(true);
+        connect(m_windowTimer, &QTimer::timeout, this, &WorkstationPage::refreshVisibleWindows);
+        connect(m_scroll, &QScrollBar::valueChanged, this, [this](int v) {
+            m_view->setStart(v / 10.0);
+            updatePosition();
+            scheduleWindowRefresh();
+        });
+        m_view->onViewChanged = [this] {
+            updatePosition();
+            scheduleWindowRefresh();
+        };
         connect(m_play, &QPushButton::clicked, this, [this] {
             if (m_timer->isActive()) { m_timer->stop(); m_play->setText("Воспроизвести"); }
             else { m_timer->start(60); m_play->setText("Пауза"); }
@@ -285,6 +309,12 @@ private:
         EcgRecord r;
         if (m_derived.contains(key)) {
             r = m_derived.value(key);
+        } else if (m_state->mode == WorkspaceMode::Integrated) {
+            QString error;
+            if (!readWindow(key, &r, &error)) {
+                QMessageBox::warning(this, "Загрузка записи", error);
+                return;
+            }
         } else {
             QString error;
             if (!m_repo || !m_repo->loadSignal(key, &r, &error)) {
@@ -292,10 +322,74 @@ private:
                 return;
             }
         }
+        const auto oldLeads = m_view->leads;
+        const auto oldScales = m_view->verticalScales;
         m_tracks << r;
         m_view->setRecords(m_tracks);
-        m_scroll->setRange(0, int(std::max(0.0, r.duration() - m_view->span) * 10));
+        m_view->leads = oldLeads;
+        m_view->verticalScales = oldScales;
+        const double totalDuration = m_summaryByKey.value(key).sampleCount > 0
+            ? double(m_summaryByKey.value(key).sampleCount) / std::max(1.0, r.signal.nativeFs)
+            : r.duration();
+        m_scroll->setRange(0, int(std::max(0.0, totalDuration - m_view->span) * 10));
         updateInspector(r);
+        updateStatus();
+    }
+
+    bool readWindow(const QString& key, EcgRecord* out, QString* error)
+    {
+        const RecordSummary s = m_summaryByKey.value(key);
+        const double fs = std::max(1.0, s.nativeFs);
+        SignalReadRequest req;
+        req.sourceKey = key;
+        req.startSample = qint64(std::max(0.0, m_view->start - 0.5) * fs);
+        req.sampleCount = qint64((m_view->span + 1.0) * fs);
+        SignalReadResult block;
+        if (!m_storage.readBlock(req, &block, error)) return false;
+        out->sourceKey = key;
+        out->datasetId = s.datasetName;
+        out->signal.nativeFs = block.samplingRateHz;
+        out->signal.channels = block.samples;
+        out->windowOffsetSamples = block.actualStartSample;
+        out->totalSamples = block.totalSamples;
+        out->channels.clear();
+        for (int c = 0; c < block.channelNames.size(); ++c) {
+            Channel ch;
+            ch.index = c;
+            ch.sourceName = block.channelNames[c];
+            ch.canonicalLead = block.channelNames[c];
+            ch.unit = "mV";
+            out->channels << ch;
+        }
+        return true;
+    }
+
+    void scheduleWindowRefresh()
+    {
+        if (m_state->mode == WorkspaceMode::Integrated && !m_tracks.isEmpty())
+            m_windowTimer->start(120);
+    }
+
+    void refreshVisibleWindows()
+    {
+        if (m_state->mode != WorkspaceMode::Integrated || m_tracks.isEmpty()) return;
+        const auto oldLeads = m_view->leads;
+        const auto oldScales = m_view->verticalScales;
+        QString error;
+        for (int i = 0; i < m_tracks.size(); ++i) {
+            if (m_derived.contains(m_tracks[i].sourceKey)) continue;
+            EcgRecord updated;
+            if (readWindow(m_tracks[i].sourceKey, &updated, &error))
+                m_tracks[i] = updated;
+        }
+        m_view->setRecords(m_tracks);
+        m_view->leads = oldLeads;
+        m_view->verticalScales = oldScales;
+        for (const auto& r : m_tracks) {
+            const double total = r.totalSamples > 0
+                ? double(r.totalSamples) / std::max(1.0, r.signal.nativeFs) : r.duration();
+            m_scroll->setRange(0, int(std::max(0.0, total - m_view->span) * 10));
+        }
         updateStatus();
     }
 
@@ -380,7 +474,14 @@ private:
 
     void updateStatus()
     {
-        m_status->setText(QString("Готово · %1 записей · %2 дорожек").arg(m_summaries.size()).arg(m_tracks.size()));
+        qint64 loadedSamples = 0, totalSamples = 0;
+        for (const auto& r : m_tracks) {
+            for (const auto& ch : r.signal.channels) loadedSamples += ch.size();
+            totalSamples += r.totalSamples > 0 ? r.totalSamples : (r.signal.channels.isEmpty() ? 0 : r.signal.channels.first().size());
+        }
+        m_status->setText(QString("Готово · %1 записей · %2 дорожек · окно: %3 / %4 отсчётов")
+            .arg(m_summaries.size()).arg(m_tracks.size())
+            .arg(loadedSamples).arg(totalSamples));
         m_tracksTitle->setText(QString("Дорожки: %1").arg(m_tracks.size()));
     }
 
@@ -404,6 +505,7 @@ private:
     QComboBox* m_scope;
     QPushButton *m_play, *m_stop, *m_apply, *m_delete;
     QComboBox* m_speed;
-    QCheckBox* m_grid;
-    QTimer* m_timer;
+    QCheckBox *m_grid, *m_allLeads;
+    QTimer *m_timer, *m_windowTimer;
+    Hdf5SignalStorage m_storage;
 };

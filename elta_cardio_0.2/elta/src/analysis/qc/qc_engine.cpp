@@ -1,4 +1,4 @@
-#include "analysis/qc/qc_engine.h"
+﻿#include "analysis/qc/qc_engine.h"
 #include <cmath>
 
 QString qtMeasurement(const QVector<float>* tWaveEnd, double* value)

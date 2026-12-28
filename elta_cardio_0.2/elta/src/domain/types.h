@@ -25,6 +25,8 @@ struct EcgRecord {
     QString sourcePath;
     SignalBuffer signal;
     QVector<Channel> channels;
+    qint64 windowOffsetSamples = 0; // смещение окна блока в исходной записи
+    qint64 totalSamples = 0;        // 0 = весь сигнал загружен
     double duration() const;
 };
 

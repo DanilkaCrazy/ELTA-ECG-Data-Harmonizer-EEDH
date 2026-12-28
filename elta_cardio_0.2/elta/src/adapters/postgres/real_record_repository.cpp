@@ -35,6 +35,7 @@ RecordSummary parseSummary(const QJsonObject& o)
     s.sourceKey = o.value("sourceKey").toString();
     s.datasetName = o.value("datasetName").toString();
     s.datasetVersion = o.value("datasetVersion").toString();
+    s.signalId = o.value("signalId").toString();
     s.sourceRecordId = o.value("sourceRecordId").toString();
     s.sourceRecordKey = o.value("sourceRecordKey").toString();
     s.subjectKey = o.value("subjectKey").toString();

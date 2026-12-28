@@ -1,11 +1,20 @@
 #pragma once
 #include <QtWidgets>
+#include <QtConcurrent>
 #include "gui/common/ui_kit.h"
 #include "gui/common/icons.h"
 #include "ports/ports.h"
 #include "app/app_state.h"
 #include "analysis/signal/resampler.h"
+#include "adapters/storage/hdf5_signal_storage.h"
+#include "app/derived_signal_service.h"
 #include <cmath>
+
+struct DerivedRunResult {
+    bool ok = false;
+    DerivedOutcome outcome;
+    QString error;
+};
 
 class SignalProcessingPage : public QWidget
 {
@@ -130,8 +139,44 @@ public:
         connect(m_records, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &SignalProcessingPage::updateSource);
         connect(m_target, QOverload<int>::of(&QSpinBox::valueChanged), this, &SignalProcessingPage::preview);
         connect(m_preview, &QPushButton::clicked, this, &SignalProcessingPage::preview);
+        m_derivedWatcher = new QFutureWatcher<DerivedRunResult>(this);
+        connect(m_derivedWatcher, &QFutureWatcher<DerivedRunResult>::finished, this, [this] {
+            m_apply->setEnabled(true);
+            const DerivedRunResult res = m_derivedWatcher->result();
+            if (!res.ok) {
+                QMessageBox::warning(this, "Обработка", res.error);
+                return;
+            }
+            m_state->recentTasks.prepend(QString("Производный сигнал: %1 (%2 Гц, %3 отв., run %4)")
+                .arg(res.outcome.derivedKey).arg(res.outcome.fs)
+                .arg(res.outcome.channelCount).arg(res.outcome.runId.left(8)));
+            QMessageBox::information(this, "Обработка",
+                "Создан производный сигнал " + res.outcome.derivedKey +
+                "\nHDF5: " + res.outcome.storageUri +
+                "\nЗаписан ecg_processing_run: " + res.outcome.runId);
+            refresh();
+        });
         connect(m_apply, &QPushButton::clicked, this, [this] {
             if (m_current.signal.channels.isEmpty()) return;
+            if (m_state->mode == WorkspaceMode::Integrated) {
+                QStringList selectedLeads;
+                for (auto* c : m_leadChecks) if (c->isChecked()) selectedLeads << c->text();
+                DerivedRequest d;
+                d.sourceKey = m_records->currentText();
+                d.operation = "RESAMPLE";
+                d.targetFs = m_target->value();
+                d.antiAlias = m_antiAlias->isChecked();
+                d.channels = selectedLeads;
+                m_apply->setEnabled(false);
+                const auto future = QtConcurrent::run([this, d]() -> DerivedRunResult {
+                    DerivedRunResult r;
+                    DerivedSignalService service(&m_storage);
+                    r.ok = service.createDerived(d, &r.outcome, &r.error);
+                    return r;
+                });
+                m_derivedWatcher->setFuture(future);
+                return;
+            }
             const double target = m_target->value();
             if (m_skip->isChecked() && std::abs(m_current.signal.nativeFs - target) < 1e-6) {
                 QMessageBox::information(this, "Обработка",
@@ -239,4 +284,6 @@ private:
     QButtonGroup* m_tabs;
     QLabel* m_tabInfo;
     QPushButton *m_preview, *m_apply, *m_selectExisting, *m_computeLeads, *m_reconstruct;
+    QFutureWatcher<DerivedRunResult>* m_derivedWatcher;
+    Hdf5SignalStorage m_storage;
 };

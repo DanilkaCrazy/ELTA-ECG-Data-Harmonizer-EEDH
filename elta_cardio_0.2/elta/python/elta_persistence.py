@@ -290,6 +290,18 @@ def clean(dataset_name: str) -> int:
         with connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
+                    """DELETE FROM elta.ecg_processing_run
+                       WHERE input_signal_id IN (
+                           SELECT s.signal_id FROM elta.ecg_signal s
+                           JOIN elta.ecg_source_record r ON r.source_record_id=s.source_record_id
+                           JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id WHERE d.source_name=%s)
+                          OR output_signal_id IN (
+                           SELECT s.signal_id FROM elta.ecg_signal s
+                           JOIN elta.ecg_source_record r ON r.source_record_id=s.source_record_id
+                           JOIN elta.ecg_dataset d ON d.dataset_id=r.dataset_id WHERE d.source_name=%s)""",
+                    (dataset_name, dataset_name),
+                )
+                cur.execute(
                     """DELETE FROM elta.ecg_provenance WHERE entity_id::uuid IN (
                          SELECT s.signal_id FROM elta.ecg_signal s
                          JOIN elta.ecg_source_record r ON r.source_record_id=s.source_record_id

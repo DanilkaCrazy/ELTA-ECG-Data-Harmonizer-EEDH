@@ -4,6 +4,7 @@
 #include "ports/ports.h"
 #include "adapters/scan/scanner.h"
 #include "gui/common/charts.h"
+#include "gui/common/ui_kit.h"
 #include "analysis/qc/qc_engine.h"
 #include "analysis/signal/signal_analyzer.h"
 
@@ -163,6 +164,8 @@ public:
     explicit QcDashboard(IQcStore* store) : Dashboard("Контроль качества"), m_store(store) {
         m_heatmap = new HeatmapRow;
         layout()->addWidget(m_heatmap);
+        m_table = ui::grid({"Запись", "Результат", "Правила PASS / WARN / ERR"});
+        layout()->addWidget(m_table);
         refresh();
     }
     void refresh() {
@@ -170,10 +173,24 @@ public:
         QVector<double> values{0, 0, 0};
         for (const auto& r : reports) values[r.overallStatus == "ERROR" ? 2 : r.overallStatus == "WARNING" ? 1 : 0] += 1.0;
         m_heatmap->setValues(values, {"PASS", "WARNING", "ERROR"});
+        m_table->setRowCount(reports.size());
+        for (int i = 0; i < reports.size(); ++i) {
+            const auto& r = reports[i];
+            int pass = 0, warn = 0, err = 0;
+            for (const auto& c : r.results) {
+                if (c.status == "PASS") ++pass;
+                else if (c.status == "WARNING") ++warn;
+                else ++err;
+            }
+            ui::setRow(m_table, i, {r.recordId.toString(QUuid::WithoutBraces).left(8),
+                                    r.overallStatus,
+                                    QString("%1 / %2 / %3").arg(pass).arg(warn).arg(err)});
+        }
     }
 private:
     IQcStore* m_store;
     HeatmapRow* m_heatmap;
+    QTableWidget* m_table;
 };
 
 class ExportDashboard : public Dashboard

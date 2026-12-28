@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 #include <QDataStream>
 #include <cmath>
+#include <limits>
 #include "app/import_service.h"
 #include "adapters/wfdb/wfdb_adapter.h"
 #include "app/workspace_repository.h"
@@ -11,6 +12,11 @@
 #include "adapters/postgres/real_record_repository.h"
 #include "storage/hdf5/hdf5_contract.h"
 #include "adapters/storage/hdf5_signal_storage.h"
+#include "app/derived_signal_service.h"
+#include "app/qc_service.h"
+#include "analysis/signal/resampler.h"
+#include "analysis/qc/real_qc_engine.h"
+#include "gui/workstation/workstation.h"
 #include <QJsonDocument>
 
 class WorkspaceServiceTest : public QObject
@@ -415,6 +421,84 @@ private slots:
         QCOMPARE(ws2.checkStatus(&error), WorkspaceStatus::Disconnected);
     }
 
+    void test_real_qc_service_and_rules()
+    {
+        EcgRecord clean;
+        clean.sourceKey = "QC_CLEAN";
+        clean.signal.nativeFs = 500.0;
+        for (int c = 0; c < 12; ++c) {
+            Channel ch; ch.canonicalLead = QString("L%1").arg(c); clean.channels << ch;
+            QVector<float> data(2000);
+            for (int i = 0; i < data.size(); ++i)
+                data[i] = 0.2f * std::sin(2.0 * 3.141592653589793 * 2.0 * i / 500.0);
+            clean.signal.channels << data;
+        }
+        const auto pass = analyzeRealSignalQc(clean);
+        QCOMPARE(pass.overallStatus, QString("PASS"));
+        QCOMPARE(pass.results.size(), 8);
+        for (const auto& r : pass.results) QCOMPARE(r.status, QString("PASS"));
+
+        EcgRecord bad = clean;
+        bad.signal.channels[0][100] = std::numeric_limits<float>::quiet_NaN();
+        const auto nonFinite = analyzeRealSignalQc(bad);
+        QCOMPARE(nonFinite.overallStatus, QString("ERROR"));
+
+        EcgRecord flat = clean;
+        flat.signal.channels[1].fill(0.0f);
+        const auto flatReport = analyzeRealSignalQc(flat);
+        QCOMPARE(flatReport.overallStatus, QString("WARNING"));
+
+#if defined(ELTA_PTBXL_ROOT) && defined(ELTA_TEST_PGDATABASE)
+        EltaPersistence persistence;
+        QString error;
+        QVERIFY2(persistence.clean("PTB-XL qc", &error), qPrintable(error));
+        ImportService importer;
+        ImportRequest req;
+        req.datasetRoot = QStringLiteral(ELTA_PTBXL_ROOT);
+        req.datasetName = "PTB-XL qc";
+        req.datasetVersion = "1.0.3";
+        req.ecgIds = {1};
+        req.variants = {"hr"};
+        ImportOutcome outcome;
+        QVERIFY2(importer.importBatch(req, &outcome, &error), qPrintable(error));
+
+        RealRecordRepository repo;
+        repo.setDatasetFilter("PTB-XL qc");
+        Hdf5SignalStorage storage;
+        QcService qc;
+        qc.bind(&repo, &storage, true);
+        qc.runCurrent(5);
+        QCOMPARE(qc.reports().size(), 1);
+        QCOMPARE(qc.reports().first().overallStatus, QString("PASS"));
+#endif
+    }
+
+    void test_track_view_windowed_12_leads()
+    {
+        EcgRecord r;
+        r.sourceKey = "WINDOW12";
+        r.signal.nativeFs = 500.0;
+        r.windowOffsetSamples = 1000;
+        r.totalSamples = 5000;
+        for (int c = 0; c < 12; ++c) {
+            Channel ch; ch.canonicalLead = QString("L%1").arg(c); r.channels << ch;
+            QVector<float> data(1000, 0.05f * (c + 1));
+            r.signal.channels << data;
+        }
+        TrackView view;
+        view.setShowAllLeads(true);
+        view.setRecords({r});
+        view.setStart(2.0);
+        view.setSpan(5.0);
+        QCOMPARE(view.verticalScales.size(), 12);
+        view.setAttention({AttentionRegion{"L2", "WINDOW12", 2000, 2200, 0.8, "AF"}});
+        QCOMPARE(view.visibleAttentionCount(), 1);
+        QImage img(800, 600, QImage::Format_ARGB32);
+        QPainter painter(&img);
+        // Прямой вызов paintEvent через resize + show не требуется: проверяем расчёт окна.
+        QVERIFY(view.horizontalSpan() == 5.0);
+    }
+
     void test_publication_journal_recovery_after_crash()
     {
         if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
@@ -481,6 +565,100 @@ private slots:
             "c.execute('DELETE FROM elta.ecg_import_operation WHERE operation_id=%s',('" + opId + "',));"
             "c.commit()"});
         QVERIFY(cleanup.waitForFinished(15000));
+    }
+
+    void test_derived_signal_persistence_and_processing_run()
+    {
+#if !defined(ELTA_PTBXL_ROOT)
+        QSKIP("PTB-XL 1.0.3 not available");
+#else
+        if (!qEnvironmentVariableIsSet("ELTA_TEST_PGDATABASE")) QSKIP("PostgreSQL not configured");
+        EltaPersistence persistence;
+        QString error;
+        QVERIFY2(persistence.clean("PTB-XL derived", &error), qPrintable(error));
+
+        ImportService importer;
+        ImportRequest req;
+        req.datasetRoot = QStringLiteral(ELTA_PTBXL_ROOT);
+        req.datasetName = "PTB-XL derived";
+        req.datasetVersion = "1.0.3";
+        req.ecgIds = {1};
+        req.variants = {"hr"};
+        ImportOutcome outcome;
+        QVERIFY2(importer.importBatch(req, &outcome, &error), qPrintable(error));
+        QCOMPARE(outcome.imported, 1);
+
+        Hdf5SignalStorage storage;
+        DerivedSignalService derived(&storage);
+        DerivedRequest d;
+        d.sourceKey = "PTB-XL derived|1|hr";
+        d.operation = "RESAMPLE";
+        d.targetFs = 250.0;
+        d.antiAlias = true;
+        d.channels = {"I", "II"};
+        DerivedOutcome out;
+        QVERIFY2(derived.createDerived(d, &out, &error), qPrintable(error));
+        QCOMPARE(out.channelCount, 2);
+        QCOMPARE(out.sampleCount, qint64(2500));
+        QCOMPARE(out.fs, 250.0);
+        QVERIFY(!out.signalId.isEmpty());
+        QVERIFY(!out.runId.isEmpty());
+        QVERIFY(QFile::exists(out.storageUri));
+        QVERIFY2(verifyHdf5File(out.storageUri, 2, 2500, 250.0, &error), qPrintable(error));
+        QVERIFY(out.derivedKey.contains("|derived|"));
+
+        // Повторное создание той же операции идемпотентно.
+        DerivedOutcome again;
+        QVERIFY2(derived.createDerived(d, &again, &error), qPrintable(error));
+        QCOMPARE(again.signalId, out.signalId);
+        QCOMPARE(again.runId, out.runId);
+
+        SignalReadRequest blockReq;
+        blockReq.sourceKey = out.derivedKey;
+        blockReq.startSample = 0;
+        blockReq.sampleCount = 100;
+        SignalReadResult block;
+        QVERIFY2(storage.readBlock(blockReq, &block, &error), qPrintable(error));
+        const QStringList expectedLeads{"I", "II"};
+        QCOMPARE(block.channelNames, expectedLeads);
+        QCOMPARE(block.totalSamples, qint64(2500));
+        QCOMPARE(block.samplingRateHz, 250.0);
+
+        // Сверяем с ожидаемым антиалиасинговым ресемплингом исходного сигнала.
+        SignalReadRequest srcReq;
+        srcReq.sourceKey = d.sourceKey;
+        srcReq.channels = {"I", "II"};
+        SignalReadResult src;
+        QVERIFY2(storage.readBlock(srcReq, &src, &error), qPrintable(error));
+        for (int c = 0; c < 2; ++c) {
+            const auto expected = resampleSignal(src.samples[c], 500.0, 250.0, true);
+            for (int i = 0; i < 100; ++i)
+                QVERIFY(std::abs(block.samples[c][i] - expected[i]) < 1e-5f);
+        }
+
+        // Проверка БД: origin=DERIVED, ecg_processing_run и provenance.
+        QProcess check;
+        check.start("python", {"-c",
+            "import os, psycopg; c=psycopg.connect(host=os.environ.get('PGHOST','localhost'),"
+            "port=os.environ.get('PGPORT','5432'),user=os.environ.get('PGUSER','postgres'),"
+            "dbname=os.environ.get('PGDATABASE','elta_test'),password=os.environ.get('PGPASSWORD',''));"
+            "cur=c.cursor();"
+            "cur.execute('SELECT origin, representation FROM elta.ecg_signal WHERE signal_id=%s',('" + out.signalId + "',));"
+            "r=cur.fetchone(); assert r==('DERIVED','derived'), r;"
+            "cur.execute('SELECT count(*) FROM elta.ecg_channel WHERE signal_id=%s',('" + out.signalId + "',));"
+            "assert cur.fetchone()[0]==2;"
+            "cur.execute('SELECT count(*) FROM elta.ecg_processing_run WHERE output_signal_id=%s',('" + out.signalId + "',));"
+            "assert cur.fetchone()[0]==1;"
+            "cur.execute('SELECT count(*) FROM elta.ecg_provenance WHERE entity_id::uuid=%s',('" + out.signalId + "',));"
+            "assert cur.fetchone()[0]==1;"});
+        QVERIFY(check.waitForFinished(15000));
+        QVERIFY2(check.exitCode() == 0, qPrintable(QString::fromUtf8(check.readAllStandardError()).trimmed()));
+
+        // Исходный сигнал не затронут.
+        RealRecordRepository repo;
+        repo.setDatasetFilter("PTB-XL derived");
+        QCOMPARE(repo.summaries().size(), 2);
+#endif
     }
 };
 

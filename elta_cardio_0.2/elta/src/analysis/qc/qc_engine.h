@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "domain/types.h"
 
 inline const QString kUnavailable = QStringLiteral("UNAVAILABLE");

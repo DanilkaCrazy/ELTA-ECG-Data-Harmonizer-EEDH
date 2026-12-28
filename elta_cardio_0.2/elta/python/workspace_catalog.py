@@ -15,6 +15,7 @@ import psycopg
 
 LIST_SQL = """
 SELECT d.source_name, d.dataset_version, r.source_record_id, r.source_record_key, r.subject_key,
+       s.signal_id,
        r.source_sha256, r.adapter_version,
        s.signal_id, s.storage_uri, s.channel_count, s.sample_count,
        s.native_fs_hz, s.import_fingerprint,
@@ -64,6 +65,9 @@ def rows(conn, dataset_name=""):
 def make_key(r):
     variant = r["representation"]
     base = f"{r['source_name']}|{r['source_record_key']}"
+    if variant == "derived":
+        fp = r["import_fingerprint"].hex()[:8] if r["import_fingerprint"] else ""
+        return f"{base}|derived|{fp}"
     return f"{base}|{variant}" if variant else base
 
 
@@ -75,6 +79,7 @@ def do_list(out_path: str, dataset_name: str = "") -> int:
         result.append({
             "storageAvailable": bool(r["storage_uri"] and os.path.exists(r["storage_uri"])),
             "sourceKey": make_key(r),
+            "signalId": str(r["signal_id"]) if r["signal_id"] else "",
             "sourceRecordId": str(r["source_record_id"]) if r["source_record_id"] else "",
             "datasetName": r["source_name"],
             "datasetVersion": r["dataset_version"],

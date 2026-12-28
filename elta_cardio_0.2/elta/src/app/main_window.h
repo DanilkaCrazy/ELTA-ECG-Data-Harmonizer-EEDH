@@ -4,6 +4,8 @@
 #include "adapters/postgres/real_record_repository.h"
 #include "app/import_service.h"
 #include "app/workspace_repository.h"
+#include "app/qc_service.h"
+#include "adapters/storage/hdf5_signal_storage.h"
 #include "adapters/storage/json_store.h"
 #include "adapters/models/model_runners.h"
 #include "analysis/metrics/evaluation_engine.h"
@@ -91,7 +93,9 @@ public:
         m_pages = new QStackedWidget;
 
         auto toPage = [this](int index) { selectPage(index); };
-        m_home = new HomePage(&m_workspaceRepo, nullptr, m_state, toPage);
+        m_qcService.bind(&m_workspaceRepo, &m_signalStorage,
+                         m_state->mode == WorkspaceMode::Integrated);
+        m_home = new HomePage(&m_workspaceRepo, &m_qcService, m_state, toPage);
         m_pages->addWidget(m_home);
         m_pages->addWidget(new ProjectsDashboard(&m_workspaceRepo));
         m_import = new ImportPage(&m_workspaceRepo, m_state, [this, toPage](const QString& keyOrPath) {
@@ -101,6 +105,9 @@ public:
             m_home->refresh();
             m_station->refresh();
             m_processing->refresh();
+            m_qcService.runCurrent(25);
+            m_qcDashboard->refresh();
+            m_home->refresh();
         });
         m_pages->addWidget(m_import);
         m_station = new WorkstationPage(&m_workspaceRepo, m_state, toPage);
@@ -109,7 +116,8 @@ public:
         m_pages->addWidget(m_processing);
         m_labels = new LabelEditorPage(m_state);
         m_pages->addWidget(m_labels);
-        m_pages->addWidget(new QcDashboard(nullptr));
+        m_qcDashboard = new QcDashboard(&m_qcService);
+        m_pages->addWidget(m_qcDashboard);
         m_pages->addWidget(createExperimentsPage());
         m_pages->addWidget(new ExportDashboard);
         m_profiles = new ProfilePage(m_state, toPage);
@@ -190,6 +198,7 @@ public:
         }
         m_state->mode = mode;
         m_state->backendError.clear();
+        m_qcService.bind(&m_workspaceRepo, &m_signalStorage, mode == WorkspaceMode::Integrated);
         QSettings s("ELTA", "DataStudio");
         s.setValue("workspaceMode", mode == WorkspaceMode::Integrated ? 1 : 0);
         m_import->refresh();
@@ -234,6 +243,7 @@ private:
         case 3: m_station->refresh(); break;
         case 4: m_processing->refresh(); break;
         case 5: m_labels->refresh(); break;
+        case 6: m_qcService.runCurrent(25); m_qcDashboard->refresh(); break;
         case 9: m_profiles->refresh(); break;
         default: break;
         }
@@ -244,6 +254,8 @@ private:
     RealRecordRepository m_realRepo;
     WorkspaceRepository m_workspaceRepo;
     ImportService m_importService;
+    Hdf5SignalStorage m_signalStorage;
+    QcService m_qcService;
     HomePage* m_home;
     QListWidget* m_nav;
     QStackedWidget* m_pages;
@@ -252,6 +264,7 @@ private:
     SignalProcessingPage* m_processing;
     LabelEditorPage* m_labels;
     ProfilePage* m_profiles;
+    QcDashboard* m_qcDashboard;
     ComparisonView* m_comparison;
     AnalysisView* m_analysis;
     QPushButton *m_themeBtn, *m_profileBtn;

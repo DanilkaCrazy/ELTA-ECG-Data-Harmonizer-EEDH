@@ -14,10 +14,13 @@ public:
     QVector<int> leads;
     double start = 0.0, span = 5.0, cursor = 0.0, amp = 1.0;
     bool grid = true;
+    bool showAllLeads = false;
 
     void setRecords(const QVector<EcgRecord>& r) {
         records = r;
-        verticalScales.resize(r.size(), 1.0);
+        const int rows = (showAllLeads && r.size() == 1)
+                             ? int(r[0].signal.channels.size()) : r.size();
+        verticalScales.resize(std::max(1, rows), 1.0);
         leads.resize(r.size(), 0);
         update();
     }
@@ -25,6 +28,11 @@ public:
     void setStart(double v) { start = std::max(0.0, v); update(); }
     void setSpan(double v) { span = std::max(0.25, v); update(); }
     void setLeads(const QVector<int>& values) { leads = values; update(); }
+    void setShowAllLeads(bool on) {
+        showAllLeads = on;
+        verticalScales.clear();
+        update();
+    }
 
     double fsFor(const AttentionRegion& a) const {
         for (const auto& r : records) {
@@ -57,27 +65,41 @@ protected:
             for (double t = std::floor(start * 5) / 5; t < start + span; t += 0.2)
                 p.drawLine(QPointF(x(t), 0), QPointF(x(t), height()));
         }
-        const int n = int(std::max<qsizetype>(1, records.size()));
+        const bool multiLead = showAllLeads && records.size() == 1;
+        const int n = int(std::max<qsizetype>(1, multiLead
+                                                  ? records[0].signal.channels.size()
+                                                  : records.size()));
         const double rowH = double(height()) / n;
+        if (multiLead && verticalScales.size() < n) verticalScales.resize(n, 1.0);
         for (int i = 0; i < records.size(); ++i) {
             const EcgRecord& r = records[i];
-            const int leadIndex = leads.value(i, 0);
-            if (r.signal.channels.isEmpty() || leadIndex >= r.signal.channels.size()) continue;
-            const auto& d = r.signal.channels[leadIndex];
-            const double mid = rowH * (i + 0.5);
-            const double scale = rowH / 4 * amp * verticalScale(i);
-            const qsizetype first = qsizetype(start * r.signal.nativeFs);
-            const qsizetype last = std::min(qsizetype(d.size()), qsizetype((start + span) * r.signal.nativeFs) + 1);
-            QPolygonF poly;
-            const qsizetype step = std::max<qsizetype>(1, (last - first) / std::max(1, width()));
-            for (qsizetype k = first; k < last; k += step) {
-                if (!std::isfinite(d[k])) continue;
-                poly << QPointF(x(double(k) / r.signal.nativeFs), mid - d[k] * scale);
+            const int firstLead = multiLead ? 0 : leads.value(i, 0);
+            const int lastLead = multiLead ? std::min<int>(r.signal.channels.size(), n) : firstLead + 1;
+            for (int leadIndex = firstLead; leadIndex < lastLead; ++leadIndex) {
+                if (r.signal.channels.isEmpty() || leadIndex >= r.signal.channels.size()) continue;
+                const auto& d = r.signal.channels[leadIndex];
+                const int row = multiLead ? leadIndex : i;
+                const double mid = rowH * (row + 0.5);
+                const double scale = rowH / 4 * amp * verticalScale(row);
+                const qint64 fs = qint64(std::max(1.0, r.signal.nativeFs));
+                const qint64 firstGlobal = qint64(start * r.signal.nativeFs);
+                const qint64 lastGlobal = qint64((start + span) * r.signal.nativeFs) + 1;
+                const qint64 first = std::max<qint64>(0, firstGlobal - r.windowOffsetSamples);
+                const qint64 last = std::min<qint64>(d.size(), lastGlobal - r.windowOffsetSamples);
+                if (last <= first) continue;
+                QPolygonF poly;
+                const qint64 step = std::max<qint64>(1, (last - first) / std::max(1, width()));
+                for (qint64 k = first; k < last; k += step) {
+                    const double t = double(r.windowOffsetSamples + k) / r.signal.nativeFs;
+                    poly << QPointF(x(t), mid - d[k] * scale);
+                }
+                p.setPen(QPen(QColor("#087FC4"), 1));
+                p.drawPolyline(poly);
+                p.setPen(QPen(QColor("#303B45")));
+                p.drawText(8, int(rowH * row) + 16,
+                           (multiLead ? QString() : r.sourceKey + " · ") +
+                           r.channels.value(leadIndex).canonicalLead);
             }
-            p.setPen(QPen(QColor("#087FC4"), 1));
-            p.drawPolyline(poly);
-            p.setPen(QPen(QColor("#303B45")));
-            p.drawText(8, int(rowH * i) + 16, r.sourceKey + " · " + r.channels.value(leadIndex).canonicalLead);
         }
         // Attention overlays: translucent orange bands, no decorative dots.
         for (const auto& a : attention) {
@@ -108,8 +130,11 @@ protected:
     void wheelEvent(QWheelEvent* e) override {
         const double k = e->angleDelta().y() > 0 ? 1.25 : 0.8;
         if (e->modifiers() & Qt::ControlModifier) {
-            const qsizetype row = std::clamp<qsizetype>(qsizetype(e->position().y() / height() * records.size()), 0, std::max<qsizetype>(0, records.size() - 1));
-            if (row < verticalScales.size()) verticalScales[row] = std::clamp(verticalScales[row] * k, 0.1, 20.0);
+            const int rows = showAllLeads && records.size() == 1
+                                 ? int(records[0].signal.channels.size()) : int(records.size());
+            const int row = std::clamp(int(e->position().y() / height() * rows), 0, std::max(0, rows - 1));
+            if (row >= verticalScales.size()) verticalScales.resize(row + 1, 1.0);
+            verticalScales[row] = std::clamp(verticalScales[row] * k, 0.1, 20.0);
         } else span = std::clamp(span / k, 0.25, 600.0);
         update();
     }
