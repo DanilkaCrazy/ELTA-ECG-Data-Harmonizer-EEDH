@@ -1,0 +1,23 @@
+{
+  "status": "BLOCKED",
+  "violations": [
+    "no independent test set has been supplied yet"
+  ],
+  "requirements": {
+    "min_per_class": 100,
+    "true_patient_id": true,
+    "expert_labels": true,
+    "sources": ">= 2 independent registration sites",
+    "no_overlap_with_development": true
+  },
+  "frozen_artifacts": {
+    "model_path": "D:\\ИТМО\\Разработка нейросетевого алгоритма детекции и классификации нарушений ритма сердца\\ECG_detection\\ECG_detection\\reports\\models\\stage3617\\frozen_E7.joblib",
+    "model_sha256": "8f1b51484506115deaf736d6fc7f663820c90eaed74404f8169cf9c70721dc1a",
+    "feature_names_sha256": "466428566268771fbb0f3314ec2e9f5b1917bf48ad1b2b8a987fba2251273a69",
+    "n_features": 344,
+    "threshold": 0.3999999999999999,
+    "seed": 42,
+    "note": "No tuning on the independent set after this freeze."
+  },
+  "rule": "threshold/features/model must NOT be tuned on this set after freeze"
+}
